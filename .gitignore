@@ -1,0 +1,5 @@
+# Dump files agents leave behind never enter git (rules/no-dump-files.md, owner 24 Nov 2026)
+*.stackdump
+nul
+*.dmp
+core.[0-9]*
