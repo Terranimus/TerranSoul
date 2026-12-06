@@ -1,0 +1,12 @@
+{
+  "note": "Copied from TerranSoulApp docs/brain-architecture. Do not edit the page here: change it in TerranSoulApp, copy it, then update appCommit and the hashes (index.html hashed with LF line endings and the \"maintained in step with\" paragraph blanked). Checked by scripts/brain-page-sync.test.mjs.",
+  "appRepo": "Terranimus/TerranSoulApp",
+  "appCommit": "7cad8358dab8c9744a1e995db2077590e737ff2a",
+  "copiedOn": "2026-12-07",
+  "files": {
+    "index.html": "9cf29c9af7da7147ddfc05b68e43f9fca58d13949e451baafebee505cbed8102",
+    "support.js": "1272a365170b94eaaf3e4b4980ccddb5c4e3df3682048600b6c063d9d7ca27af",
+    "vendor/react-dom.production.min.js": "35f4f974f4b2bcd44da73963347f8952e341f83909e4498227d4e26b98f66f0d",
+    "vendor/react.production.min.js": "d949f1c3687aedadcedac85261865f29b17cd273997e7f6b2bfc53b2f9d4c4dd"
+  }
+}
