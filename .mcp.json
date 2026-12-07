@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "memo-required": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "scripts/memo-preflight.mjs",
+        "mcp"
+      ]
+    }
+  }
+}
