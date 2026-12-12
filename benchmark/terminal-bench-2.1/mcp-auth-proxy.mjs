@@ -20,13 +20,15 @@
 // literally "0 brain writes during a 5-task run", and rules/bench-agi-purity.md
 // forbids a benchmark contaminating the brain it is being measured against.
 // The allowlist below mirrors router.rs::is_public_tool_name exactly. Set
-// TB_PROXY_ALLOW_WRITES=1 to lift it (and then do NOT publish the run as a
+// TB_PROXY_ALLOW_WRITES=<vault approval id> to lift it (a card a person approved,
+// spent once: benchmark/lib/tb-proxy-approval.mjs; a typed "1" is refused), and then do NOT publish the run as a
 // clean measurement).
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildVerifyLine, buildJudgeInputLine } from './verify-verdict-line.mjs'
 import { withholdTaggedRows, toolCallName, WITHHOLD_TOOLS, WITHHELD_TAG } from './withhold-tagged-rows.mjs'
+import { proxyApprovalRequested, proxyApprovalOrExit } from '../lib/tb-proxy-approval.mjs'
 
 const LISTEN_PORT = Number(process.env.TB_PROXY_PORT || 7425)
 const UPSTREAM_HOST = process.env.TB_PROXY_UPSTREAM_HOST || '127.0.0.1'
@@ -42,7 +44,8 @@ const UPSTREAM_HOST = process.env.TB_PROXY_UPSTREAM_HOST || '127.0.0.1'
 //
 // This is a BENCH-SCOPED script, so the bench brain is the only defensible
 // default. Fronting production stays possible, but only as a deliberate,
-// acknowledged act: TB_PROXY_ALLOW_PRODUCTION_UPSTREAM=1.
+// act a person approves: TB_PROXY_ALLOW_PRODUCTION_UPSTREAM=<vault approval id>
+// (kind terransoul.tb_proxy_production_upstream, spent once; a typed "1" is refused).
 const PRODUCTION_BRAIN_PORT = Number(process.env.TB_PRODUCTION_BRAIN_PORT || 7423)
 const BENCH_BRAIN_PORT = Number(process.env.TB_BENCH_BRAIN_PORT || 7424)
 const UPSTREAM_PORT = Number(process.env.TB_PROXY_UPSTREAM_PORT || BENCH_BRAIN_PORT)
@@ -52,13 +55,14 @@ const UPSTREAM_PORT = Number(process.env.TB_PROXY_UPSTREAM_PORT || BENCH_BRAIN_P
 const FETCH_TOOLS = new Set(['brain_ingest_url'])
 const BENCH_URL_MARKERS = /(?:tbench\.ai|harborframework\.com|harbor-framework|laude-institute|terminal[-_]bench)/i
 
-const ALLOW_WRITES = process.env.TB_PROXY_ALLOW_WRITES === '1'
+// Set at all = asked for; granted only by a vault card, checked and spent further down (after the refusals that need no card).
+const WRITES_REQUESTED = proxyApprovalRequested('TB_PROXY_ALLOW_WRITES')
 
 const UPSTREAM_IS_LOOPBACK = ["127.0.0.1", "localhost", "::1"].includes(UPSTREAM_HOST)
 if (
   UPSTREAM_PORT === PRODUCTION_BRAIN_PORT &&
   UPSTREAM_IS_LOOPBACK &&
-  process.env.TB_PROXY_ALLOW_PRODUCTION_UPSTREAM !== '1'
+  !(await proxyApprovalOrExit('TB_PROXY_ALLOW_PRODUCTION_UPSTREAM'))
 ) {
   console.error(
     `[tb-proxy] REFUSING: upstream is the PRODUCTION brain (port ${PRODUCTION_BRAIN_PORT}). It holds ` +
@@ -66,7 +70,7 @@ if (
       'is contamination and invalidates the submission (rules/bench-agi-purity.md).',
   )
   console.error(`[tb-proxy] Point this proxy at the isolated bench brain: TB_PROXY_UPSTREAM_PORT=${BENCH_BRAIN_PORT}`)
-  console.error('[tb-proxy] If you genuinely mean to front production, set TB_PROXY_ALLOW_PRODUCTION_UPSTREAM=1 and do NOT publish the run.')
+  console.error('[tb-proxy] If you genuinely mean to front production, raise a vault card (kind terransoul.tb_proxy_production_upstream), have a person approve it, set TB_PROXY_ALLOW_PRODUCTION_UPSTREAM=<card id> and do NOT publish the run.')
   process.exit(2)
 }
 const LOG_PATH = process.env.TB_PROXY_LOG || ''
@@ -180,7 +184,7 @@ const HOST_SCOPED_PREFIXES = ['code_', 'repo_', 'obs_', 'canvas_', 'cross_source
 
 // TB_PROXY_MODE=learn — cross-trial learning (owner decision 2026-08-04).
 // Adds exactly the tools needed for trial N to record what it learned so trial
-// N+1 can retrieve it, and NOTHING else. Blanket TB_PROXY_ALLOW_WRITES=1 would
+// N+1 can retrieve it, and NOTHING else. Blanket TB_PROXY_ALLOW_WRITES would
 // also hand the container brain_clear_memory and brain_delete_memory; an agent
 // running untrusted benchmark code should never be one bad call away from
 // wiping the store it is being measured with.
@@ -513,17 +517,21 @@ const TASK_PROMPT_CORPUS = loadTaskPromptCorpus(TASKS_DIR)
 // run-dg.sh refuses this combination for the 2.1 path, but a guard that lives
 // only in one launcher protects only that launcher. The refusal belongs where
 // the setting is READ, so every caller inherits it.
-if (ALLOW_WRITES && process.env.TB_SUBMITTABLE === '1') {
+//
+// Any value counts here and is refused before the vault is asked, so a submittable run never spends a card.
+if (WRITES_REQUESTED && process.env.TB_SUBMITTABLE === '1') {
   console.error(
-    '[tb-proxy] REFUSING: TB_PROXY_ALLOW_WRITES=1 with TB_SUBMITTABLE=1. Allowing every write ' +
+    '[tb-proxy] REFUSING: TB_PROXY_ALLOW_WRITES with TB_SUBMITTABLE=1. Allowing every write ' +
       'bypasses the task-identity purity gate, so a lesson naming a benchmark task could enter ' +
       'the store mid-sweep -- which the leaderboard judge treats as harness cheating.',
   )
   console.error('[tb-proxy] Unset TB_PROXY_ALLOW_WRITES (it is almost certainly inherited from your shell).')
   process.exit(2)
 }
+// Only a vault approval a person decided, for this kind, spent once, lifts the gate (rules/cloudflare-cost-guard.md rule 1).
+const ALLOW_WRITES = WRITES_REQUESTED && (await proxyApprovalOrExit('TB_PROXY_ALLOW_WRITES'))
 if (ALLOW_WRITES) {
-  console.error('[tb-proxy] ⚠️  TB_PROXY_ALLOW_WRITES=1 — the write purity gate is OFF. This run is NOT publishable.')
+  console.error('[tb-proxy] ⚠️  TB_PROXY_ALLOW_WRITES approved — the write purity gate is OFF. This run is NOT publishable.')
 }
 
 if (LEARN_MODE && !ALLOW_WRITES && TASK_IDENTITY_TERMS.length === 0) {

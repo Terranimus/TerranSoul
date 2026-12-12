@@ -163,7 +163,7 @@ handshake: `initialize` → `notifications/initialized` → `tools/list` →
 it host-side, so the brain credential never enters an environment running
 untrusted benchmark code — strictly safer than `--ae` would have been.
 
-**Writes are blocked by default** (`TB_PROXY_ALLOW_WRITES=1` lifts it, and then
+**Writes are blocked by default** (`TB_PROXY_ALLOW_WRITES=<vault approval id>` lifts it: a card a person approved, kind `terransoul.tb_proxy_allow_writes`, spent once by `benchmark/lib/tb-proxy-approval.mjs`; a typed `1` is refused. Then
 the run is NOT a clean measurement). This is TB-3's "0 brain writes during a
 5-task run" criterion enforced mechanically rather than trusted.
 

@@ -400,7 +400,7 @@ fi
 # lessons from prior campaigns — and on 2026-08-19 a proxy started without
 # that variable served production to the agent; only this check caught it.
 # That default is gone (the proxy now defaults to the bench brain and refuses a
-# production upstream without TB_PROXY_ALLOW_PRODUCTION_UPSTREAM=1), and THIS
+# production upstream without TB_PROXY_ALLOW_PRODUCTION_UPSTREAM=<vault approval id>), and THIS
 # CHECK STAYS regardless: fixing a bad default is not a reason to remove the
 # guard that caught it. Serving prior-campaign lessons to the agent is
 # contamination that would invalidate the submission
