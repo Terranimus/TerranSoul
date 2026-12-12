@@ -1,0 +1,6 @@
+This folder contains material from andrej-karpathy-skills by forrestchang
+(https://github.com/multica-ai/andrej-karpathy-skills, formerly forrestchang/andrej-karpathy-skills),
+skills/karpathy-guidelines, licensed under the MIT License (LICENSE in this folder).
+The guidelines are derived from Andrej Karpathy's observations on LLM coding pitfalls
+(https://x.com/karpathy/status/2015883857489522876).
+Changes by Terranimus are listed in UPSTREAM.md.
