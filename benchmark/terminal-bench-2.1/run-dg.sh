@@ -485,8 +485,8 @@ if [ "${TB_SUBMITTABLE:-0}" = "1" ]; then
     echo "[run-dg] REFUSING: TB_SUBMITTABLE=1 and TB_SKIP_PURITY_CHECK=1 are contradictory." >&2
     exit 2
   fi
-  if [ "${TB_PROXY_ALLOW_WRITES:-0}" = "1" ]; then
-    echo "[run-dg] REFUSING: TB_PROXY_ALLOW_WRITES=1 bypasses the task-identity write purity gate," >&2
+  if [ -n "${TB_PROXY_ALLOW_WRITES:-}" ]; then
+    echo "[run-dg] REFUSING: TB_PROXY_ALLOW_WRITES (any value) bypasses the task-identity write purity gate," >&2
     echo "[run-dg] so lessons naming a task could enter the store mid-sweep. Not publishable." >&2
     exit 2
   fi
@@ -1079,7 +1079,7 @@ mcp_code="$(curl -s -m 8 -o /dev/null -w '%{http_code}' \
 # host side — the real token never enters the container.
 #
 # The proxy blocks write tools by default (TB-3: "0 brain writes during a
-# 5-task run"). TB_PROXY_ALLOW_WRITES=1 lifts that, and then the run is NOT a
+# 5-task run"). TB_PROXY_ALLOW_WRITES=<vault approval id> lifts that, and then the run is NOT a
 # clean measurement.
 PROXY_PORT="${TB_PROXY_PORT:-7425}"
 # ⛔ PER-WORKER PATH. This was ONE shared file for every worker, TRUNCATED at
