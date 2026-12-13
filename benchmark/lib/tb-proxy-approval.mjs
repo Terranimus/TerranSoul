@@ -117,7 +117,13 @@ export function isLocalAddress(a) {
 /** Every address this machine's own network interfaces carry (its LAN IPs too). */
 function ownAddresses() {
   const out = new Set()
-  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) out.add(String(i.address).toLowerCase().replace(/%.*$/, ''))
+  let ifaces = {}
+  try {
+    ifaces = os.networkInterfaces()
+  } catch {
+    // Some sandboxes refuse this call. Loopback names are still caught by isLocalAddress; a normal bench run must still start.
+  }
+  for (const list of Object.values(ifaces)) for (const i of list || []) out.add(String(i.address).toLowerCase().replace(/%.*$/, ''))
   return out
 }
 
@@ -130,7 +136,8 @@ function ownAddresses() {
 export async function isLocalHost(host, { lookup = dns.promises.lookup, own = ownAddresses } = {}) {
   const h = String(host).trim().toLowerCase().replace(/^\[|\]$/g, '')
   const mine = own()
-  const local = (a) => isLocalAddress(a) || mine.has(String(a).toLowerCase().replace(/%.*$/, ''))
+  const plain = (a) => String(a).toLowerCase().replace(/%.*$/, '').replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/, '$1')
+  const local = (a) => isLocalAddress(a) || mine.has(plain(a))
   if (h === 'localhost' || h === 'localhost.' || local(h)) return true
   try {
     const addrs = await lookup(h, { all: true, verbatim: true })

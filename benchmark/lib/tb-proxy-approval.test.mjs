@@ -242,7 +242,9 @@ test('isLocalAddress / isLocalHost: every name for this machine, resolved; a fai
   assert.equal(await isLocalHost('localhost.', { lookup: lookup({}) }), true)
   // This machine's own LAN address, written or behind its host name, is this machine too.
   const own = () => new Set(['192.168.1.20'])
-  assert.equal(await isLocalHost('192.168.1.20', { lookup: lookup({}), own }), true)
+  assert.equal(await isLocalHost('192.168.1.20', { lookup: lookup({ '192.168.1.20': ['192.168.1.20'] }), own }), true)
+  assert.equal(await isLocalHost('::ffff:192.168.1.20', { lookup: lookup({ '::ffff:192.168.1.20': ['::ffff:192.168.1.20'] }), own }), true)
+  assert.equal(await isLocalHost('192.168.1.21', { lookup: lookup({ '192.168.1.21': ['192.168.1.21'] }), own }), false)
   assert.equal(await isLocalHost('my-pc', { lookup: lookup({ 'my-pc': ['192.168.1.20'] }), own }), true)
   assert.equal(await isLocalHost('remote', { lookup: lookup({ remote: ['10.0.0.9'] }), own }), false)
 })
