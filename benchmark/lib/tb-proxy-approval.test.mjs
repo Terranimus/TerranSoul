@@ -216,7 +216,7 @@ for (const which of Object.keys(PROXIES)) {
   })
 
   test(`${which} proxy: the production port is guarded under any loopback name and a moved TB_PRODUCTION_BRAIN_PORT`, async () => {
-    for (const extra of [{ TB_PROXY_UPSTREAM_HOST: '127.0.0.2' }, { TB_PROXY_UPSTREAM_HOST: '[::1]' }, { TB_PROXY_UPSTREAM_HOST: 'localhost.' }, { TB_PROXY_UPSTREAM_HOST: '0.0.0.0' }, { TB_PROXY_UPSTREAM_HOST: os.hostname() }, { TB_PRODUCTION_BRAIN_PORT: '1' }]) {
+    for (const extra of [{ TB_PROXY_UPSTREAM_HOST: '127.0.0.2' }, { TB_PROXY_UPSTREAM_HOST: '[::1]' }, { TB_PROXY_UPSTREAM_HOST: 'localhost.' }, { TB_PROXY_UPSTREAM_HOST: '0.0.0.0' }, { TB_PROXY_UPSTREAM_HOST: '0:0:0:0:0:ffff:7f00:1' }, { TB_PROXY_UPSTREAM_HOST: os.hostname() }, { TB_PRODUCTION_BRAIN_PORT: '1' }]) {
       const r = await runProxy(which, { TB_PROXY_UPSTREAM_PORT: '7423', ...extra })
       assert.equal(r.code, 2, JSON.stringify(extra) + r.out)
       assert.match(r.out, /REFUSING: upstream is the PRODUCTION brain/)
@@ -232,7 +232,7 @@ test('this checkout has no vault client, so a card-shaped value is refused up fr
 })
 
 test('isLocalAddress / isLocalHost: every name for this machine, resolved; a failed lookup fails closed', async () => {
-  for (const a of ['127.0.0.1', '127.9.8.7', '0.0.0.0', '::1', '[::1]', '::', '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:0:0:1']) assert.ok(isLocalAddress(a), a)
+  for (const a of ['127.0.0.1', '127.9.8.7', '0.0.0.0', '::1', '[::1]', '::', '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:0:0:1', '0:0:0:0:0:ffff:7f00:1', '0:0:0:0:0:ffff:127.0.0.1', '[0:0:0:0:0:FFFF:7F00:1]', '::127.0.0.1', '::ffff:0:127.0.0.1', '0:0:0:0:0:0:0:0']) assert.ok(isLocalAddress(a), a)
   for (const a of ['10.0.0.1', '192.168.1.5', '::2', '2001:db8::1', '::ffff:10.0.0.1', 'example.com']) assert.ok(!isLocalAddress(a), a)
   const lookup = (map) => async (h) => { if (!(h in map)) throw new Error('ENOTFOUND'); return map[h].map((address) => ({ address })) }
   assert.equal(await isLocalHost('127.1', { lookup: lookup({ '127.1': ['127.0.0.1'] }) }), true)
@@ -244,6 +244,9 @@ test('isLocalAddress / isLocalHost: every name for this machine, resolved; a fai
   const own = () => new Set(['192.168.1.20'])
   assert.equal(await isLocalHost('192.168.1.20', { lookup: lookup({ '192.168.1.20': ['192.168.1.20'] }), own }), true)
   assert.equal(await isLocalHost('::ffff:192.168.1.20', { lookup: lookup({ '::ffff:192.168.1.20': ['::ffff:192.168.1.20'] }), own }), true)
+  assert.equal(await isLocalHost('::ffff:c0a8:114', { lookup: lookup({ '::ffff:c0a8:114': ['::ffff:c0a8:114'] }), own }), true)
+  const own6 = () => new Set(['2001:db8::5'])
+  assert.equal(await isLocalHost('2001:db8:0:0:0:0:0:5', { lookup: lookup({ '2001:db8:0:0:0:0:0:5': ['2001:db8:0:0:0:0:0:5'] }), own: own6 }), true)
   assert.equal(await isLocalHost('192.168.1.21', { lookup: lookup({ '192.168.1.21': ['192.168.1.21'] }), own }), false)
   assert.equal(await isLocalHost('my-pc', { lookup: lookup({ 'my-pc': ['192.168.1.20'] }), own }), true)
   assert.equal(await isLocalHost('remote', { lookup: lookup({ remote: ['10.0.0.9'] }), own }), false)

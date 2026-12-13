@@ -97,21 +97,34 @@ export async function proxyApprovalOrExit(envName, opts = {}) {
   return a.ok
 }
 
-/** An address that reaches this machine: 127.0.0.0/8, ::1, an IPv4-mapped loopback, or the unspecified 0.0.0.0 / ::. */
+/**
+ * One spelling per address: brackets and zone dropped, IPv6 in its short standard form, and an IPv4-mapped address (any
+ * spelling: ::ffff:127.0.0.1, ::ffff:7f00:1, 0:0:0:0:0:ffff:7f00:1) as plain IPv4. Anything else comes back lower-cased.
+ */
+export function canonicalAddress(a) {
+  let s = String(a).trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '')
+  if (!net.isIPv6(s)) return s
+  try {
+    s = new URL(`http://[${s}]/`).hostname.slice(1, -1)
+  } catch {
+    return s
+  }
+  const m = s.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+  if (m) {
+    const hi = parseInt(m[1], 16)
+    const lo = parseInt(m[2], 16)
+    return [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.')
+  }
+  return s
+}
+
+/** An address that reaches this machine: 127.0.0.0/8, ::1, an IPv4-mapped or -compatible loopback, or 0.0.0.0 / ::. */
 export function isLocalAddress(a) {
-  const s = String(a).trim().toLowerCase().replace(/^\[|\]$/g, '')
+  const s = canonicalAddress(a)
   if (net.isIPv4(s)) return s.startsWith('127.') || s === '0.0.0.0'
   if (!net.isIPv6(s)) return false
-  if (s === '::' || s === '::1') return true
-  const mapped = s.match(/^::ffff:(.+)$/)
-  if (mapped) {
-    if (net.isIPv4(mapped[1])) return isLocalAddress(mapped[1])
-    const hex = mapped[1].split(':')
-    return hex.length === 2 && parseInt(hex[0], 16) >> 8 === 127
-  }
-  // Expanded forms of :: and ::1 (0:0:0:0:0:0:0:1 and the like).
-  const groups = s.split(':').map((g) => (g === '' ? 0 : parseInt(g, 16)))
-  return groups.slice(0, -1).every((g) => g === 0) && groups[groups.length - 1] <= 1
+  // ::, ::1, the deprecated IPv4-compatible ::127.x.y.z and the SIIT ::ffff:0:127.x.y.z forms.
+  return s === '::' || s === '::1' || /^::(ffff:0:)?7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(s)
 }
 
 /** Every address this machine's own network interfaces carry (its LAN IPs too). */
@@ -123,7 +136,7 @@ function ownAddresses() {
   } catch {
     // Some sandboxes refuse this call. Loopback names are still caught by isLocalAddress; a normal bench run must still start.
   }
-  for (const list of Object.values(ifaces)) for (const i of list || []) out.add(String(i.address).toLowerCase().replace(/%.*$/, ''))
+  for (const list of Object.values(ifaces)) for (const i of list || []) out.add(canonicalAddress(i.address))
   return out
 }
 
@@ -136,8 +149,7 @@ function ownAddresses() {
 export async function isLocalHost(host, { lookup = dns.promises.lookup, own = ownAddresses } = {}) {
   const h = String(host).trim().toLowerCase().replace(/^\[|\]$/g, '')
   const mine = own()
-  const plain = (a) => String(a).toLowerCase().replace(/%.*$/, '').replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/, '$1')
-  const local = (a) => isLocalAddress(a) || mine.has(plain(a))
+  const local = (a) => isLocalAddress(a) || mine.has(canonicalAddress(a))
   if (h === 'localhost' || h === 'localhost.' || local(h)) return true
   try {
     const addrs = await lookup(h, { all: true, verbatim: true })
