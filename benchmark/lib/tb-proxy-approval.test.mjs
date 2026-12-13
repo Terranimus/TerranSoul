@@ -12,7 +12,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { proxyApproval, proxyApprovalPrecheck, proxyApprovalRequested, PROXY_APPROVAL_KINDS, VAULT_SYNC_PATH } from './tb-proxy-approval.mjs'
+import { proxyApproval, proxyApprovalPrecheck, proxyApprovalRequested, PROXY_APPROVAL_KINDS, VAULT_SYNC_PATH, isLocalAddress, isLocalHost } from './tb-proxy-approval.mjs'
 import { ApprovalRefused } from '../../scripts/lib/vault-approval.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -179,14 +179,16 @@ for (const which of Object.keys(PROXIES)) {
     const prod = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: '7423', TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: PROD_ID })
     assert.equal(prod.code, 'still running', prod.out)
     assert.match(prod.out, /TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: approved by owner via authenticator/)
+    // Read and checked first (a pure GET), then read again and spent.
     assert.deepEqual(prod.asked.trim().split('\n'), [
+      `GET https://vault.terranimus.com/api/cli/approvals/service/${PROD_ID}`,
       `GET https://vault.terranimus.com/api/cli/approvals/service/${PROD_ID}`,
       `POST https://vault.terranimus.com/api/cli/approvals/service/${PROD_ID}/use`,
     ])
     const writes = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: String(await freePort()), TB_PROXY_ALLOW_WRITES: WRITES_ID })
     assert.equal(writes.code, 'still running', writes.out)
     assert.match(writes.out, /write purity gate is OFF/)
-    assert.equal(writes.asked.trim().split('\n').length, 2)
+    assert.deepEqual(writes.asked.trim().split('\n').map((l) => l.split(' ')[0]), ['GET', 'GET', 'POST'])
     // A card for the other exception does not open this one.
     const wrongKind = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: String(await freePort()), TB_PROXY_ALLOW_WRITES: PROD_ID })
     assert.equal(wrongKind.code, 2, wrongKind.out)
@@ -194,8 +196,27 @@ for (const which of Object.keys(PROXIES)) {
     assert.doesNotMatch(wrongKind.out, /write purity gate is OFF/)
   })
 
+  test(`${which} proxy: one bad card spends neither; a busy port spends nothing`, async () => {
+    // A good production card with a writes card of the wrong kind: both are read, neither is spent.
+    const mixed = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: '7423', TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: PROD_ID, TB_PROXY_ALLOW_WRITES: PROD_ID })
+    assert.equal(mixed.code, 2, mixed.out)
+    assert.match(mixed.out, /No approval was spent/)
+    assert.doesNotMatch(mixed.asked, /POST/)
+    // A stale proxy already holds the port: refused before the vault is asked.
+    const busy = net.createServer()
+    await new Promise((r) => busy.listen(0, '0.0.0.0', r))
+    try {
+      const r = await runStubbed(which, { TB_PROXY_PORT: String(busy.address().port), TB_PROXY_UPSTREAM_PORT: '7423', TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: PROD_ID })
+      assert.equal(r.code, 2, r.out)
+      assert.match(r.out, /cannot listen on .*no approval was spent/)
+      assert.equal(r.asked, '')
+    } finally {
+      busy.close()
+    }
+  })
+
   test(`${which} proxy: the production port is guarded under any loopback name and a moved TB_PRODUCTION_BRAIN_PORT`, async () => {
-    for (const extra of [{ TB_PROXY_UPSTREAM_HOST: '127.0.0.2' }, { TB_PROXY_UPSTREAM_HOST: '[::1]' }, { TB_PRODUCTION_BRAIN_PORT: '1' }]) {
+    for (const extra of [{ TB_PROXY_UPSTREAM_HOST: '127.0.0.2' }, { TB_PROXY_UPSTREAM_HOST: '[::1]' }, { TB_PROXY_UPSTREAM_HOST: 'localhost.' }, { TB_PROXY_UPSTREAM_HOST: '0.0.0.0' }, { TB_PRODUCTION_BRAIN_PORT: '1' }]) {
       const r = await runProxy(which, { TB_PROXY_UPSTREAM_PORT: '7423', ...extra })
       assert.equal(r.code, 2, JSON.stringify(extra) + r.out)
       assert.match(r.out, /REFUSING: upstream is the PRODUCTION brain/)
@@ -208,4 +229,15 @@ test('this checkout has no vault client, so a card-shaped value is refused up fr
   assert.match(proxyApprovalPrecheck('TB_PROXY_ALLOW_WRITES', { env: { TB_PROXY_ALLOW_WRITES: ID } }), /no scripts\/vault-sync\.mjs/)
   assert.equal(proxyApprovalPrecheck('TB_PROXY_ALLOW_WRITES', { env: { TB_PROXY_ALLOW_WRITES: ID }, vaultSyncExists: () => true }), null)
   assert.equal(proxyApprovalPrecheck('TB_PROXY_ALLOW_WRITES', { env: {} }), null)
+})
+
+test('isLocalAddress / isLocalHost: every name for this machine, resolved; a failed lookup fails closed', async () => {
+  for (const a of ['127.0.0.1', '127.9.8.7', '0.0.0.0', '::1', '[::1]', '::', '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:0:0:1']) assert.ok(isLocalAddress(a), a)
+  for (const a of ['10.0.0.1', '192.168.1.5', '::2', '2001:db8::1', '::ffff:10.0.0.1', 'example.com']) assert.ok(!isLocalAddress(a), a)
+  const lookup = (map) => async (h) => { if (!(h in map)) throw new Error('ENOTFOUND'); return map[h].map((address) => ({ address })) }
+  assert.equal(await isLocalHost('127.1', { lookup: lookup({ '127.1': ['127.0.0.1'] }) }), true)
+  assert.equal(await isLocalHost('alias', { lookup: lookup({ alias: ['10.0.0.9', '::1'] }) }), true)
+  assert.equal(await isLocalHost('remote', { lookup: lookup({ remote: ['10.0.0.9'] }) }), false)
+  assert.equal(await isLocalHost('nowhere', { lookup: lookup({}) }), true)
+  assert.equal(await isLocalHost('localhost.', { lookup: lookup({}) }), true)
 })

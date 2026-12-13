@@ -13,6 +13,8 @@
 //   node scripts/vault-sync.mjs service-card --service terransoul --kind terransoul.tb_proxy_allow_writes --target "bench brain" ...
 // then start the proxy with TB_PROXY_ALLOW_WRITES=<card id>.
 import fs from 'node:fs'
+import net from 'node:net'
+import dns from 'node:dns'
 import { fileURLToPath } from 'node:url'
 import { spendVaultApproval, assertApprovalId, ApprovalRefused } from '../../scripts/lib/vault-approval.mjs'
 
@@ -92,4 +94,78 @@ export async function proxyApprovalOrExit(envName, opts = {}) {
     console.error(`[tb-proxy] ${envName}: approved by ${a.card.decided_by || 'a person'} via ${a.card.decided_via}, spent at ${a.card.used_at} (one run)`)
   }
   return a.ok
+}
+
+/** An address that reaches this machine: 127.0.0.0/8, ::1, an IPv4-mapped loopback, or the unspecified 0.0.0.0 / ::. */
+export function isLocalAddress(a) {
+  const s = String(a).trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (net.isIPv4(s)) return s.startsWith('127.') || s === '0.0.0.0'
+  if (!net.isIPv6(s)) return false
+  if (s === '::' || s === '::1') return true
+  const mapped = s.match(/^::ffff:(.+)$/)
+  if (mapped) {
+    if (net.isIPv4(mapped[1])) return isLocalAddress(mapped[1])
+    const hex = mapped[1].split(':')
+    return hex.length === 2 && parseInt(hex[0], 16) >> 8 === 127
+  }
+  // Expanded forms of :: and ::1 (0:0:0:0:0:0:0:1 and the like).
+  const groups = s.split(':').map((g) => (g === '' ? 0 : parseInt(g, 16)))
+  return groups.slice(0, -1).every((g) => g === 0) && groups[groups.length - 1] <= 1
+}
+
+/**
+ * True when the upstream host is this machine under any name: checked as written, then resolved (every address the resolver
+ * gives, so "localhost.", "127.1" or a hosts-file alias count too). A failed lookup counts as this machine: the guard fails closed.
+ * lookup is for tests only.
+ */
+export async function isLocalHost(host, { lookup = dns.promises.lookup } = {}) {
+  const h = String(host).trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (h === 'localhost' || h === 'localhost.' || isLocalAddress(h)) return true
+  try {
+    const addrs = await lookup(h, { all: true, verbatim: true })
+    return addrs.length === 0 || addrs.some((x) => isLocalAddress(x.address))
+  } catch {
+    return true
+  }
+}
+
+/** Checks a card with every vault test (a pure GET read) but answers /use itself, so nothing is spent. */
+function checkOnly(args) {
+  const realFetch = globalThis.fetch
+  const fetchImpl = async (url, init) =>
+    init && init.method === 'POST'
+      ? { status: 200, json: async () => ({ status: 'approved', used_at: '(checked, not spent)' }) }
+      : realFetch(url, init)
+  return spendVaultApproval({ ...args, fetchImpl })
+}
+
+/** Exits 2 when something already listens on the port, so a stale proxy never costs a person's tap. */
+export async function listenPortFreeOrExit(port, host = '0.0.0.0') {
+  const err = await new Promise((resolve) => {
+    const s = net.createServer()
+    s.once('error', resolve)
+    s.listen(port, host, () => s.close(() => resolve(null)))
+  })
+  if (err) {
+    console.error(`[tb-proxy] REFUSING: cannot listen on ${host}:${port} (${err.code || err.message}); no approval was spent. Stop the old proxy first.`)
+    process.exit(2)
+  }
+}
+
+/**
+ * For the proxies, at the very end: every named card is first checked (read only), and only when all of them pass is each spent.
+ * A card that fails stops the run before any card is used. Resolves the names that were approved and spent.
+ * spend and check are for tests only.
+ */
+export async function spendProxyApprovalsOrExit(envNames, { env = process.env, spend = spendVaultApproval, check = checkOnly } = {}) {
+  for (const envName of envNames) {
+    const a = await proxyApproval(envName, { env, spend: check })
+    if (a.set && !a.ok) {
+      console.error(`[tb-proxy] REFUSING: ${a.message}${envNames.length > 1 ? ' No approval was spent.' : ''}`)
+      process.exit(2)
+    }
+  }
+  const approved = []
+  for (const envName of envNames) if (await proxyApprovalOrExit(envName, { env, spend })) approved.push(envName)
+  return approved
 }

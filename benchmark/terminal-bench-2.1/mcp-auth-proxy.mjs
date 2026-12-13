@@ -28,7 +28,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { buildVerifyLine, buildJudgeInputLine } from './verify-verdict-line.mjs'
 import { withholdTaggedRows, toolCallName, WITHHOLD_TOOLS, WITHHELD_TAG } from './withhold-tagged-rows.mjs'
-import { proxyApprovalRequested, proxyApprovalPrecheckOrExit, proxyApprovalOrExit } from '../lib/tb-proxy-approval.mjs'
+import { proxyApprovalRequested, proxyApprovalPrecheckOrExit, isLocalHost, listenPortFreeOrExit, spendProxyApprovalsOrExit } from '../lib/tb-proxy-approval.mjs'
 
 const LISTEN_PORT = Number(process.env.TB_PROXY_PORT || 7425)
 const UPSTREAM_HOST = process.env.TB_PROXY_UPSTREAM_HOST || '127.0.0.1'
@@ -59,12 +59,8 @@ const BENCH_URL_MARKERS = /(?:tbench\.ai|harborframework\.com|harbor-framework|l
 const WRITES_REQUESTED = proxyApprovalRequested('TB_PROXY_ALLOW_WRITES')
 let ALLOW_WRITES = false
 
-/** 127.0.0.0/8, ::1 (bracketed or not), an IPv4-mapped loopback, or localhost: every name for this machine. */
-function isLoopbackHost(h) {
-  const s = String(h).trim().toLowerCase().replace(/^\[|\]$/g, '')
-  return s === 'localhost' || s === '::1' || /^(::ffff:)?127(\.\d{1,3}){3}$/.test(s) || /^0*:(0*:){0,6}0*1$/.test(s)
-}
-const UPSTREAM_IS_LOOPBACK = isLoopbackHost(UPSTREAM_HOST)
+// Any name for this machine counts, resolved, not only as written ("localhost.", 127.0.0.2, [::1], 0.0.0.0).
+const UPSTREAM_IS_LOOPBACK = await isLocalHost(UPSTREAM_HOST)
 
 // The production brain is the configured port or its default, 7423: setting TB_PRODUCTION_BRAIN_PORT to something else must not
 // turn the guard off for 7423 itself.
@@ -1768,10 +1764,14 @@ server.on('error', err => {
 // 0.0.0.0 on purpose: the container reaches this through host.docker.internal,
 // which is NOT the loopback interface. Bench-scoped and torn down after the
 // run — see run-dg.sh, which starts and stops it around the harbor invocation.
-// Spend the approvals last, after every refusal that needs no card, so a refused run never uses up a person's tap. Only a
-// vault approval a person decided, for this kind, spent once, opens either exception (rules/cloudflare-cost-guard.md rule 1).
-if (PRODUCTION_UPSTREAM) await proxyApprovalOrExit('TB_PROXY_ALLOW_PRODUCTION_UPSTREAM')
-if (WRITES_REQUESTED) ALLOW_WRITES = await proxyApprovalOrExit('TB_PROXY_ALLOW_WRITES')
+// Spend the approvals last, after every refusal that needs no card, so a refused run never uses up a person's tap: the port is
+// checked, every card is read and checked, and only then is each spent. Only a vault approval a person decided, for this kind,
+// spent once, opens either exception (Terranimus cost-guard rule 1: an approval comes from the vault, never a typed value).
+const APPROVALS_NEEDED = [PRODUCTION_UPSTREAM && 'TB_PROXY_ALLOW_PRODUCTION_UPSTREAM', WRITES_REQUESTED && 'TB_PROXY_ALLOW_WRITES'].filter(Boolean)
+if (APPROVALS_NEEDED.length) {
+  await listenPortFreeOrExit(LISTEN_PORT)
+  ALLOW_WRITES = (await spendProxyApprovalsOrExit(APPROVALS_NEEDED)).includes('TB_PROXY_ALLOW_WRITES')
+}
 if (ALLOW_WRITES) {
   console.error('[tb-proxy] ⚠️  TB_PROXY_ALLOW_WRITES approved — the write purity gate is OFF. This run is NOT publishable.')
 }
