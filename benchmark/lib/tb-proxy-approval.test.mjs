@@ -6,11 +6,13 @@
 // did not exist.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { proxyApproval, proxyApprovalRequested, PROXY_APPROVAL_KINDS } from './tb-proxy-approval.mjs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { proxyApproval, proxyApprovalPrecheck, proxyApprovalRequested, PROXY_APPROVAL_KINDS, VAULT_SYNC_PATH } from './tb-proxy-approval.mjs'
 import { ApprovalRefused } from '../../scripts/lib/vault-approval.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -33,11 +35,11 @@ function freePort() {
 }
 
 /** Starts a proxy with a stub token and the given env; resolves its exit code and output (killed after ms if it keeps running). */
-async function runProxy(which, extra, ms = 8000) {
+async function runProxy(which, extra, ms = 8000, script = PROXIES[which]) {
   const env = { ...process.env }
   for (const k of Object.keys(env)) if (k.startsWith('TB_') || k.startsWith('TERRANSOUL_MCP_')) delete env[k]
   Object.assign(env, { TB_PROXY_PORT: String(await freePort()), TERRANSOUL_MCP_TOKEN: 'stub-token', ...extra })
-  const child = spawn(process.execPath, [PROXIES[which]], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  const child = spawn(process.execPath, [script], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   let out = ''
   child.stdout.on('data', (d) => (out += d))
   child.stderr.on('data', (d) => (out += d))
@@ -104,4 +106,106 @@ test('proxyApproval: a vault refusal (or a crash while checking) is a refusal, n
   assert.equal(crashed.ok, false)
   assert.match(crashed.message, /could not be checked \(boom\)\. Nothing ran/)
   assert.equal(proxyApprovalRequested('TB_PROXY_ALLOW_WRITES', { TB_PROXY_ALLOW_WRITES: '0' }), true)
+})
+
+// ── A real card, read back and spent through a stand-in vault client, in a scratch copy of the proxies ──────────────────────
+//
+// The public repo has no scripts/vault-sync.mjs, so these copy the proxies, the two libs and a stub vault-sync.mjs into a temp
+// tree. A preloaded fetch stub answers the pinned vault origin itself and writes every request to a marker file, so a test can see whether a
+// card was read or spent. FAILS on the first version of this change: it spent TB_PROXY_ALLOW_PRODUCTION_UPSTREAM at the top of
+// the proxy, so the refused runs below left "POST .../use" in the marker.
+const PROD_ID = '01JZ7Q4K2M3N5P6R8S9T0V1W2X'
+const WRITES_ID = '01M85WS0JVZ5DVPH1RQG2V2FRG'
+const FETCH_STUB = `import fs from 'node:fs'
+const cards = JSON.parse(process.env.STUB_CARDS || '{}')
+globalThis.fetch = async (url, init) => {
+  fs.appendFileSync(process.env.STUB_VAULT_MARKER, init.method + ' ' + url + '\\n')
+  const id = String(url).split('/service/')[1].split('/')[0]
+  const now = Date.now()
+  const card = { id, status: 'approved', kind: cards[id], service: 'terransoul', decided_by: 'owner', decided_via: 'authenticator',
+    decided_at: new Date(now - 60e3).toISOString(), expires_at: new Date(now + 30 * 60e3).toISOString(), used_at: null }
+  const body = init.method === 'POST' ? { ...card, used_at: new Date(now).toISOString() } : card
+  return { status: cards[id] ? 200 : 404, json: async () => body }
+}
+`
+const STUB = `export async function ensureFresh() {}
+export function readToken() { return { access_token: 'stub' } }
+`
+
+function scratchTree() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tb-proxy-approval-'))
+  const repo = path.join(HERE, '..', '..')
+  const files = ['benchmark/lib/tb-proxy-approval.mjs', 'scripts/lib/vault-approval.mjs', 'benchmark/terminal-bench-3.0/mcp-auth-proxy.mjs',
+    'benchmark/terminal-bench-2.1/mcp-auth-proxy.mjs', 'benchmark/terminal-bench-2.1/verify-verdict-line.mjs', 'benchmark/terminal-bench-2.1/withhold-tagged-rows.mjs']
+  for (const f of files) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true })
+    fs.copyFileSync(path.join(repo, f), path.join(root, f))
+  }
+  fs.writeFileSync(path.join(root, 'scripts', 'vault-sync.mjs'), STUB)
+  // Loaded before the proxy (--import), so the helper's default fetch is the stand-in and the real vault is never asked.
+  fs.writeFileSync(path.join(root, 'fetch-stub.mjs'), FETCH_STUB)
+  return root
+}
+
+const tree = scratchTree()
+test.after(() => fs.rmSync(tree, { recursive: true, force: true }))
+
+async function runStubbed(which, extra, ms = 8000) {
+  const marker = path.join(tree, `marker-${Math.random().toString(36).slice(2)}.txt`)
+  const env = {
+    STUB_VAULT_MARKER: marker,
+    NODE_OPTIONS: `--import=${pathToFileURL(path.join(tree, 'fetch-stub.mjs')).href}`,
+    STUB_CARDS: JSON.stringify({ [PROD_ID]: PROXY_APPROVAL_KINDS.TB_PROXY_ALLOW_PRODUCTION_UPSTREAM, [WRITES_ID]: PROXY_APPROVAL_KINDS.TB_PROXY_ALLOW_WRITES }),
+    ...extra,
+  }
+  const r = await runProxy(which, env, ms, path.join(tree, 'benchmark', which === '3.0' ? 'terminal-bench-3.0' : 'terminal-bench-2.1', 'mcp-auth-proxy.mjs'))
+  const asked = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8') : ''
+  return { ...r, asked }
+}
+
+for (const which of Object.keys(PROXIES)) {
+  test(`${which} proxy: a refused run never spends a card (typed writes value, writes with TB_SUBMITTABLE=1)`, async () => {
+    const typed = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: '7423', TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: PROD_ID, TB_PROXY_ALLOW_WRITES: '1' })
+    assert.equal(typed.code, 2, typed.out)
+    assert.match(typed.out, /TB_PROXY_ALLOW_WRITES takes only a vault approval id/)
+    assert.equal(typed.asked, '', 'the vault was asked on a refused run')
+    const submittable = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: '7423', TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: PROD_ID, TB_PROXY_ALLOW_WRITES: WRITES_ID, TB_SUBMITTABLE: '1' })
+    assert.equal(submittable.code, 2, submittable.out)
+    assert.match(submittable.out, /REFUSING: TB_PROXY_ALLOW_WRITES with TB_SUBMITTABLE=1/)
+    assert.equal(submittable.asked, '')
+  })
+
+  test(`${which} proxy: an approved card is read, spent once, and only then opens its exception`, async () => {
+    const prod = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: '7423', TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: PROD_ID })
+    assert.equal(prod.code, 'still running', prod.out)
+    assert.match(prod.out, /TB_PROXY_ALLOW_PRODUCTION_UPSTREAM: approved by owner via authenticator/)
+    assert.deepEqual(prod.asked.trim().split('\n'), [
+      `GET https://vault.terranimus.com/api/cli/approvals/service/${PROD_ID}`,
+      `POST https://vault.terranimus.com/api/cli/approvals/service/${PROD_ID}/use`,
+    ])
+    const writes = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: String(await freePort()), TB_PROXY_ALLOW_WRITES: WRITES_ID })
+    assert.equal(writes.code, 'still running', writes.out)
+    assert.match(writes.out, /write purity gate is OFF/)
+    assert.equal(writes.asked.trim().split('\n').length, 2)
+    // A card for the other exception does not open this one.
+    const wrongKind = await runStubbed(which, { TB_PROXY_UPSTREAM_PORT: String(await freePort()), TB_PROXY_ALLOW_WRITES: PROD_ID })
+    assert.equal(wrongKind.code, 2, wrongKind.out)
+    assert.match(wrongKind.out, /not "terransoul\.tb_proxy_allow_writes"/)
+    assert.doesNotMatch(wrongKind.out, /write purity gate is OFF/)
+  })
+
+  test(`${which} proxy: the production port is guarded under any loopback name and a moved TB_PRODUCTION_BRAIN_PORT`, async () => {
+    for (const extra of [{ TB_PROXY_UPSTREAM_HOST: '127.0.0.2' }, { TB_PROXY_UPSTREAM_HOST: '[::1]' }, { TB_PRODUCTION_BRAIN_PORT: '1' }]) {
+      const r = await runProxy(which, { TB_PROXY_UPSTREAM_PORT: '7423', ...extra })
+      assert.equal(r.code, 2, JSON.stringify(extra) + r.out)
+      assert.match(r.out, /REFUSING: upstream is the PRODUCTION brain/)
+    }
+  })
+}
+
+test('this checkout has no vault client, so a card-shaped value is refused up front, not silently ignored', async (t) => {
+  if (fs.existsSync(VAULT_SYNC_PATH)) return t.skip('scripts/vault-sync.mjs is present here')
+  assert.match(proxyApprovalPrecheck('TB_PROXY_ALLOW_WRITES', { env: { TB_PROXY_ALLOW_WRITES: ID } }), /no scripts\/vault-sync\.mjs/)
+  assert.equal(proxyApprovalPrecheck('TB_PROXY_ALLOW_WRITES', { env: { TB_PROXY_ALLOW_WRITES: ID }, vaultSyncExists: () => true }), null)
+  assert.equal(proxyApprovalPrecheck('TB_PROXY_ALLOW_WRITES', { env: {} }), null)
 })

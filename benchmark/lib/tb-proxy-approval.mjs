@@ -12,7 +12,12 @@
 // Raise the card with the vault sign-in you will run the proxy with (only the sign-in that raised a card can read or spend it):
 //   node scripts/vault-sync.mjs service-card --service terransoul --kind terransoul.tb_proxy_allow_writes --target "bench brain" ...
 // then start the proxy with TB_PROXY_ALLOW_WRITES=<card id>.
-import { spendVaultApproval, ApprovalRefused } from '../../scripts/lib/vault-approval.mjs'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { spendVaultApproval, assertApprovalId, ApprovalRefused } from '../../scripts/lib/vault-approval.mjs'
+
+/** The vault client the helper reads the person's sign-in with. The public TerranSoul repo does not ship it. */
+export const VAULT_SYNC_PATH = fileURLToPath(new URL('../../scripts/vault-sync.mjs', import.meta.url))
 
 export const PROXY_APPROVAL_SERVICE = 'terransoul'
 
@@ -26,6 +31,35 @@ export const PROXY_APPROVAL_KINDS = Object.freeze({
 export function proxyApprovalRequested(envName, env = process.env) {
   const v = env[envName]
   return typeof v === 'string' && v.trim() !== ''
+}
+
+/**
+ * The no-network half, for the start of the proxy: null when the variable is unset or looks like a card id this checkout can
+ * read back, else the refusal message. A typed value ("1", a Memo id, free text) is refused here, before any work.
+ * vaultSyncExists is for tests only.
+ */
+export function proxyApprovalPrecheck(envName, { env = process.env, vaultSyncExists = () => fs.existsSync(VAULT_SYNC_PATH) } = {}) {
+  const kind = PROXY_APPROVAL_KINDS[envName]
+  if (!kind) throw new Error(`no approval kind for ${envName}`)
+  if (!proxyApprovalRequested(envName, env)) return null
+  try {
+    assertApprovalId(env[envName], { envName, service: PROXY_APPROVAL_SERVICE, kind })
+  } catch (e) {
+    return e.message
+  }
+  if (!vaultSyncExists()) {
+    return `${envName} is set, but this checkout has no scripts/vault-sync.mjs (the vault client is not in the public TerranSoul repo), so no approval can be read back here and the exception stays off. Run the proxy from the private TerranSoulApp checkout, or unset ${envName}. Nothing ran.`
+  }
+  return null
+}
+
+/** For the proxies: exits 2 with the refusal when proxyApprovalPrecheck refuses; asks nothing of the vault. */
+export function proxyApprovalPrecheckOrExit(envName, opts = {}) {
+  const why = proxyApprovalPrecheck(envName, opts)
+  if (why) {
+    console.error(`[tb-proxy] REFUSING: ${why}`)
+    process.exit(2)
+  }
 }
 
 /**

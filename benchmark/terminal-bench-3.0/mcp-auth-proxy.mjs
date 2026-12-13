@@ -28,7 +28,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath } from 'node:url'
-import { proxyApprovalRequested, proxyApprovalOrExit } from '../lib/tb-proxy-approval.mjs'
+import { proxyApprovalRequested, proxyApprovalPrecheckOrExit, proxyApprovalOrExit } from '../lib/tb-proxy-approval.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -53,8 +53,9 @@ const UPSTREAM_HOST = process.env.TB_PROXY_UPSTREAM_HOST || '127.0.0.1'
 const PRODUCTION_BRAIN_PORT = Number(process.env.TB_PRODUCTION_BRAIN_PORT || 7423)
 const BENCH_BRAIN_PORT = Number(process.env.TB_BENCH_BRAIN_PORT || 7424)
 const UPSTREAM_PORT = Number(process.env.TB_PROXY_UPSTREAM_PORT || BENCH_BRAIN_PORT)
-// Set at all = asked for; granted only by a vault card, checked and spent further down (after the refusals that need no card).
+// Set at all = asked for; granted only by a vault card, spent at the very end (just before listen). Until then writes stay off.
 const WRITES_REQUESTED = proxyApprovalRequested('TB_PROXY_ALLOW_WRITES')
+let ALLOW_WRITES = false
 const LOG_PATH = process.env.TB_PROXY_LOG || ''
 
 // The port -> store mapping this campaign actually runs on. Used to DERIVE the
@@ -65,9 +66,19 @@ const STORE_FOR_PORT = new Map([
   [PRODUCTION_BRAIN_PORT, PRODUCTION_DATA_DIR],
   [BENCH_BRAIN_PORT, path.join(REPO_ROOT, 'mcp-data-tbench-clean')],
 ])
-const UPSTREAM_IS_LOOPBACK = UPSTREAM_HOST === '127.0.0.1' || UPSTREAM_HOST === 'localhost' || UPSTREAM_HOST === '::1'
+/** 127.0.0.0/8, ::1 (bracketed or not), an IPv4-mapped loopback, or localhost: every name for this machine. */
+function isLoopbackHost(h) {
+  const s = String(h).trim().toLowerCase().replace(/^\[|\]$/g, '')
+  return s === 'localhost' || s === '::1' || /^(::ffff:)?127(\.\d{1,3}){3}$/.test(s) || /^0*:(0*:){0,6}0*1$/.test(s)
+}
+const UPSTREAM_IS_LOOPBACK = isLoopbackHost(UPSTREAM_HOST)
 
-if (UPSTREAM_PORT === PRODUCTION_BRAIN_PORT && UPSTREAM_IS_LOOPBACK && !(await proxyApprovalOrExit('TB_PROXY_ALLOW_PRODUCTION_UPSTREAM'))) {
+// The production brain is the configured port or its default, 7423: setting TB_PRODUCTION_BRAIN_PORT to something else must not
+// turn the guard off for 7423 itself.
+const PRODUCTION_UPSTREAM = UPSTREAM_IS_LOOPBACK && (UPSTREAM_PORT === PRODUCTION_BRAIN_PORT || UPSTREAM_PORT === 7423)
+// A card is asked for here and spent only at the very end, after every refusal that needs no card (just before listen).
+if (PRODUCTION_UPSTREAM) proxyApprovalPrecheckOrExit('TB_PROXY_ALLOW_PRODUCTION_UPSTREAM')
+if (PRODUCTION_UPSTREAM && !proxyApprovalRequested('TB_PROXY_ALLOW_PRODUCTION_UPSTREAM')) {
   console.error(
     `[tb-proxy] REFUSING: upstream is the PRODUCTION brain (port ${PRODUCTION_BRAIN_PORT}). It holds ` +
       'task-specific TerminalBench lessons from earlier campaigns; serving them to a benchmark agent ' +
@@ -597,13 +608,9 @@ if (WRITES_REQUESTED && process.env.TB_SUBMITTABLE === '1') {
   console.error('[tb-proxy] Unset TB_PROXY_ALLOW_WRITES (it is almost certainly inherited from your shell).')
   process.exit(2)
 }
-// Only a vault approval a person decided, for this kind, spent once, lifts the gate (rules/cloudflare-cost-guard.md rule 1).
-const ALLOW_WRITES = WRITES_REQUESTED && (await proxyApprovalOrExit('TB_PROXY_ALLOW_WRITES'))
-if (ALLOW_WRITES) {
-  console.error('[tb-proxy] ⚠️  TB_PROXY_ALLOW_WRITES approved — the write purity gate is OFF. This run is NOT publishable.')
-}
+if (WRITES_REQUESTED) proxyApprovalPrecheckOrExit('TB_PROXY_ALLOW_WRITES')
 
-if (LEARN_MODE && !ALLOW_WRITES && TASK_IDENTITY_TERMS.length === 0) {
+if (LEARN_MODE && !WRITES_REQUESTED && TASK_IDENTITY_TERMS.length === 0) {
   console.error(
     '[tb-proxy] REFUSING: learn mode allows brain writes, but the task-identity purity gate ' +
       'has NO task list, so it would allow every lesson through while reporting zero refusals.',
@@ -1623,6 +1630,14 @@ server.on('connection', socket => {
 // 0.0.0.0 on purpose: the container reaches this through host.docker.internal,
 // which is NOT the loopback interface. Bench-scoped and torn down after the
 // run — see run-dg.sh, which starts and stops it around the harbor invocation.
+// Spend the approvals last, after every refusal that needs no card, so a refused run never uses up a person's tap. Only a
+// vault approval a person decided, for this kind, spent once, opens either exception (rules/cloudflare-cost-guard.md rule 1).
+if (PRODUCTION_UPSTREAM) await proxyApprovalOrExit('TB_PROXY_ALLOW_PRODUCTION_UPSTREAM')
+if (WRITES_REQUESTED) ALLOW_WRITES = await proxyApprovalOrExit('TB_PROXY_ALLOW_WRITES')
+if (ALLOW_WRITES) {
+  console.error('[tb-proxy] ⚠️  TB_PROXY_ALLOW_WRITES approved — the write purity gate is OFF. This run is NOT publishable.')
+}
+
 server.listen(LISTEN_PORT, '0.0.0.0', () => {
   console.log(
     `[tb-proxy] thinking_mode: ${
