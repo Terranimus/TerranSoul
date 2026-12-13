@@ -15,6 +15,7 @@
 import fs from 'node:fs'
 import net from 'node:net'
 import dns from 'node:dns'
+import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spendVaultApproval, assertApprovalId, ApprovalRefused } from '../../scripts/lib/vault-approval.mjs'
 
@@ -113,17 +114,27 @@ export function isLocalAddress(a) {
   return groups.slice(0, -1).every((g) => g === 0) && groups[groups.length - 1] <= 1
 }
 
+/** Every address this machine's own network interfaces carry (its LAN IPs too). */
+function ownAddresses() {
+  const out = new Set()
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) out.add(String(i.address).toLowerCase().replace(/%.*$/, ''))
+  return out
+}
+
 /**
- * True when the upstream host is this machine under any name: checked as written, then resolved (every address the resolver
- * gives, so "localhost.", "127.1" or a hosts-file alias count too). A failed lookup counts as this machine: the guard fails closed.
- * lookup is for tests only.
+ * True when the upstream host is this machine: a loopback or unspecified address, or one of this machine's own interface
+ * addresses (its LAN IP), checked as written and then resolved (every address the resolver gives, so "localhost.", "127.1", the
+ * machine's own host name or a hosts-file alias count too). A failed lookup counts as this machine: the guard fails closed.
+ * lookup and own are for tests only.
  */
-export async function isLocalHost(host, { lookup = dns.promises.lookup } = {}) {
+export async function isLocalHost(host, { lookup = dns.promises.lookup, own = ownAddresses } = {}) {
   const h = String(host).trim().toLowerCase().replace(/^\[|\]$/g, '')
-  if (h === 'localhost' || h === 'localhost.' || isLocalAddress(h)) return true
+  const mine = own()
+  const local = (a) => isLocalAddress(a) || mine.has(String(a).toLowerCase().replace(/%.*$/, ''))
+  if (h === 'localhost' || h === 'localhost.' || local(h)) return true
   try {
     const addrs = await lookup(h, { all: true, verbatim: true })
-    return addrs.length === 0 || addrs.some((x) => isLocalAddress(x.address))
+    return addrs.length === 0 || addrs.some((x) => local(x.address))
   } catch {
     return true
   }

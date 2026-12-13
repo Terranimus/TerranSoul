@@ -66,7 +66,8 @@ const STORE_FOR_PORT = new Map([
   [PRODUCTION_BRAIN_PORT, PRODUCTION_DATA_DIR],
   [BENCH_BRAIN_PORT, path.join(REPO_ROOT, 'mcp-data-tbench-clean')],
 ])
-// Any name for this machine counts, resolved, not only as written ("localhost.", 127.0.0.2, [::1], 0.0.0.0).
+// Any name for this machine counts, resolved, not only as written: loopback ("localhost.", 127.0.0.2, [::1]), 0.0.0.0 and this
+// machine's own interface addresses (its LAN IP or host name).
 const UPSTREAM_IS_LOOPBACK = await isLocalHost(UPSTREAM_HOST)
 
 // The production brain is the configured port or its default, 7423: setting TB_PRODUCTION_BRAIN_PORT to something else must not

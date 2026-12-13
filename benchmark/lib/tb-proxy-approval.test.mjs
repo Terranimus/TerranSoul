@@ -216,7 +216,7 @@ for (const which of Object.keys(PROXIES)) {
   })
 
   test(`${which} proxy: the production port is guarded under any loopback name and a moved TB_PRODUCTION_BRAIN_PORT`, async () => {
-    for (const extra of [{ TB_PROXY_UPSTREAM_HOST: '127.0.0.2' }, { TB_PROXY_UPSTREAM_HOST: '[::1]' }, { TB_PROXY_UPSTREAM_HOST: 'localhost.' }, { TB_PROXY_UPSTREAM_HOST: '0.0.0.0' }, { TB_PRODUCTION_BRAIN_PORT: '1' }]) {
+    for (const extra of [{ TB_PROXY_UPSTREAM_HOST: '127.0.0.2' }, { TB_PROXY_UPSTREAM_HOST: '[::1]' }, { TB_PROXY_UPSTREAM_HOST: 'localhost.' }, { TB_PROXY_UPSTREAM_HOST: '0.0.0.0' }, { TB_PROXY_UPSTREAM_HOST: os.hostname() }, { TB_PRODUCTION_BRAIN_PORT: '1' }]) {
       const r = await runProxy(which, { TB_PROXY_UPSTREAM_PORT: '7423', ...extra })
       assert.equal(r.code, 2, JSON.stringify(extra) + r.out)
       assert.match(r.out, /REFUSING: upstream is the PRODUCTION brain/)
@@ -240,4 +240,9 @@ test('isLocalAddress / isLocalHost: every name for this machine, resolved; a fai
   assert.equal(await isLocalHost('remote', { lookup: lookup({ remote: ['10.0.0.9'] }) }), false)
   assert.equal(await isLocalHost('nowhere', { lookup: lookup({}) }), true)
   assert.equal(await isLocalHost('localhost.', { lookup: lookup({}) }), true)
+  // This machine's own LAN address, written or behind its host name, is this machine too.
+  const own = () => new Set(['192.168.1.20'])
+  assert.equal(await isLocalHost('192.168.1.20', { lookup: lookup({}), own }), true)
+  assert.equal(await isLocalHost('my-pc', { lookup: lookup({ 'my-pc': ['192.168.1.20'] }), own }), true)
+  assert.equal(await isLocalHost('remote', { lookup: lookup({ remote: ['10.0.0.9'] }), own }), false)
 })

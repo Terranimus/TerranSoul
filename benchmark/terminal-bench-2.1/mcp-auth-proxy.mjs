@@ -59,7 +59,8 @@ const BENCH_URL_MARKERS = /(?:tbench\.ai|harborframework\.com|harbor-framework|l
 const WRITES_REQUESTED = proxyApprovalRequested('TB_PROXY_ALLOW_WRITES')
 let ALLOW_WRITES = false
 
-// Any name for this machine counts, resolved, not only as written ("localhost.", 127.0.0.2, [::1], 0.0.0.0).
+// Any name for this machine counts, resolved, not only as written: loopback ("localhost.", 127.0.0.2, [::1]), 0.0.0.0 and this
+// machine's own interface addresses (its LAN IP or host name).
 const UPSTREAM_IS_LOOPBACK = await isLocalHost(UPSTREAM_HOST)
 
 // The production brain is the configured port or its default, 7423: setting TB_PRODUCTION_BRAIN_PORT to something else must not
