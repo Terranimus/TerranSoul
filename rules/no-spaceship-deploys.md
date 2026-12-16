@@ -35,25 +35,22 @@ features and scalability together". Memo 787483 (last update).
   cutover override are unchanged). The Memo cutover override, when its variable is set, is still judged on its own rules (unset a stale `MEMO_CUTOVER_OVERRIDE`).
   An emergency variable set inside the window still takes the emergency path with its Observability and Memo notes. The audit log is best-effort inside the window (a warning if it cannot be written).
 
-## Exception: TerraStore storage on the Spaceship servers, to cut cost (owner, 17 Dec 2026)
+## Rejected: TerraStore storage on the Spaceship servers (owner asked, 17 Dec 2026)
 
 The owner, 17 Dec 2026, verbatim: "update the rule for these exceptions to reduce costs", after "create db as a service
 and object stroage as a service using all the servers in spaceship to reduce costs for non important apps but high
 write/read like coop", "deep analysis cloudflare costs and try to reduce 1$ a day maximum, currently, it costs me 15$/a
-day" and "also trying to lower the costs when million of people playing games or using our services." Memo 787483.
+day" and "also trying to lower the costs when million of people playing games or using our services." Memo 787483, 1800173721.
 
-- **App code still deploys only to Cloudflare** (Workers, R2, D1) and the allowed fly.io parts. The rule below is
-  unchanged for app code and sites.
-- **New:** the Spaceship servers may run a storage backend, **TerraStore** (a database service and S3-style object
-  storage), for non-critical apps with heavy reads and writes, such as Coop.
-- **Never on TerraStore:** Identity, Accounting, payments, Mail, the vault, or real company data that needs the SLA.
-- **Safety:** replicated on 2 servers, backed up to R2, a Cloudflare fallback, and a kill-switch that sends the app back
-  to the Cloudflare option.
-- **Only while cheaper:** each use is measured cheaper per GB and per operation than the Cloudflare option, numbers
-  recorded; when it stops being cheaper, move back.
-- **Within Spaceship's hosting terms.**
-- **Deploys go through a script** with the same test-first and read-back checks as a Cloudflare deploy, and with the
-  guard's audit log. No hand edits on a host. For TerraStore only, this wins over `rules/no-ssh-to-spaceship.md`.
+The exception was evaluated and **rejected on the evidence** (TerraStore design, NO-GO:
+https://github.com/Terranimus/AI.Template/pull/308, `docs/terrastore.md` in AI.Template): Spaceship's hosting terms ban
+file storage and archiving; MariaDB is local-only with a 10 GB cap and 30-40 connections; the servers are shared with the
+live Meet, Vault, Fleet and Memo origins; it adds 40-120 ms; and it would save at most 1-80 USD a month.
+
+- **No storage on the Spaceship servers** and **no SSH override**: `rules/no-ssh-to-spaceship.md` holds in full.
+- **TerraStore, if built, runs on Cloudflare** as a library: D1 sharded by weighted consistent hashing, R2 for objects,
+  a Queue for writes, and a KV kill-switch.
+- Everything else in this rule is unchanged.
 
 ### Cost rules (owner, 17 Dec 2026)
 
