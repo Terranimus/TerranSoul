@@ -37,6 +37,12 @@ export interface DelegatedVerifierOptions {
   clockSkewSec?: number
   feedRefreshSec?: number
   maxFeedStaleSec?: number
+  /**
+   * The longest one Identity read (JWKS, or a whole revocation feed read) may take, and the longest a call waits on a
+   * read another call started (default 3000 ms). A read older than this is treated as lost and the next call starts its
+   * own: on Workers a pending promise belongs to the request that made it and may never settle once that request ends.
+   */
+  fetchTimeoutMs?: number
   requireDpop?: boolean
   /**
    * Shared DPoP replay guard. Without it a proof's jti is remembered only in this isolate, so on Workers or several
@@ -74,6 +80,13 @@ const MAX_TOKEN_LIFE_SEC = 300
 const KEEP_REVOKED_SEC = 900
 
 const enc = new TextEncoder()
+
+/** p, or a rejection after ms. The timer is the caller's own, so the wait ends even when p belongs to a request that has gone. */
+function bounded<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(what + ' timed out')), ms) })
+  return Promise.race([p, late]).finally(() => clearTimeout(timer))
+}
 
 export function b64urlToBytes(s: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error('not base64url')
@@ -138,33 +151,53 @@ export function createDelegatedVerifier(opts: DelegatedVerifierOptions) {
   const feedRefresh = opts.feedRefreshSec ?? 15
   const maxStale = opts.maxFeedStaleSec ?? 60
   const requireDpop = opts.requireDpop ?? true
+  const fetchTimeout = opts.fetchTimeoutMs ?? 3000
+  const getJson = async (url: string, what: string): Promise<any> => {
+    const ac = new AbortController()
+    const timer = setTimeout(() => ac.abort(), fetchTimeout)
+    try {
+      const res = await bounded(Promise.resolve(doFetch(url, { headers: { accept: 'application/json' }, signal: ac.signal })), fetchTimeout, what)
+      if (!res.ok) throw new Error(what + ' ' + res.status)
+      return await bounded(res.json(), fetchTimeout, what)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
 
   let keys: Record<string, any>[] = []
   let keysAt = -Infinity
   let keysInFlight: Promise<void> | null = null
+  let keysStartedAt = -Infinity
   const revoked = new Map<string, number>() // grant id -> revoked_at ms
   let cursor: string | null = null
   let feedOkAt = -Infinity
   let feedTriedAt = -Infinity
   let feedInFlight: Promise<void> | null = null
+  let feedStartedAt = -Infinity
+  let feedGen = 0 // the current read; a read that has been replaced writes nothing more
   const seenProofs = new Map<string, number>() // DPoP jti -> expiry ms
 
-  /** One JWKS fetch at a time, at most one every 10 s; throws when the keys cannot be had (the caller answers 503). */
+  /**
+   * One JWKS fetch at a time, at most one every 10 s; throws when the keys cannot be had (the caller answers 503).
+   * A call waits on a fetch another call started for at most fetchTimeoutMs, and one older than that is replaced.
+   */
   async function loadKeys(): Promise<void> {
-    if (keysInFlight) return keysInFlight
-    if (now() - keysAt < 10_000) {
-      if (keys.length === 0) throw new Error('jwks unavailable')
-      return
+    let running = keysInFlight
+    if (running && now() - keysStartedAt >= fetchTimeout) running = keysInFlight = null
+    if (!running) {
+      if (now() - keysAt < 10_000) {
+        if (keys.length === 0) throw new Error('jwks unavailable')
+        return
+      }
+      keysAt = keysStartedAt = now()
+      const p: Promise<void> = (async () => {
+        const body = (await getJson(jwksUri, 'jwks')) as { keys?: Record<string, any>[] }
+        if (Array.isArray(body.keys) && body.keys.length > 0) keys = body.keys
+        if (keys.length === 0) throw new Error('jwks empty')
+      })().finally(() => { if (keysInFlight === p) keysInFlight = null })
+      keysInFlight = running = p
     }
-    keysAt = now()
-    keysInFlight = (async () => {
-      const res = await doFetch(jwksUri, { headers: { accept: 'application/json' } })
-      if (!res.ok) throw new Error('jwks ' + res.status)
-      const body = (await res.json()) as { keys?: Record<string, any>[] }
-      if (Array.isArray(body.keys) && body.keys.length > 0) keys = body.keys
-      if (keys.length === 0) throw new Error('jwks empty')
-    })().finally(() => { keysInFlight = null })
-    return keysInFlight
+    return bounded(running, fetchTimeout, 'jwks')
   }
 
   /** The key for kid; "retry" when the kid is unknown but a refetch is throttled (a rotation may be under way). */
@@ -172,7 +205,7 @@ export function createDelegatedVerifier(opts: DelegatedVerifierOptions) {
     if (keys.length === 0) await loadKeys()
     let k = keys.find((x) => x.kid === kid)
     if (!k) {
-      if (now() - keysAt < 10_000 && !keysInFlight) return 'retry'
+      if (now() - keysAt < 10_000 && !(keysInFlight && now() - keysStartedAt < fetchTimeout)) return 'retry'
       await loadKeys()
       k = keys.find((x) => x.kid === kid)
     }
@@ -180,14 +213,17 @@ export function createDelegatedVerifier(opts: DelegatedVerifierOptions) {
   }
 
   async function readFeed(): Promise<void> {
+    const gen = ++feedGen
     feedTriedAt = now()
     let complete = false
     for (let page = 0; page < 200; page++) {
       const u = new URL(feedUri)
       if (cursor) u.searchParams.set('cursor', cursor)
-      const res = await doFetch(u.toString(), { headers: { accept: 'application/json' } })
-      if (!res.ok) throw new Error('revocation feed ' + res.status)
-      const body = (await res.json()) as { revocations?: { grant_id: string; revoked_at: string }[]; next_cursor?: string | null }
+      const raw = await getJson(u.toString(), 'revocation feed')
+      // Replaced while it waited (treated as lost): it must not move the cursor, nor count a page another read already
+      // stored as "nothing new" and mark a partial list fresh.
+      if (gen !== feedGen) throw new Error('revocation feed read replaced')
+      const body = raw as { revocations?: { grant_id: string; revoked_at: string }[]; next_cursor?: string | null }
       let fresh = 0
       for (const r of body.revocations ?? []) {
         if (typeof r.grant_id !== 'string') continue
@@ -201,16 +237,25 @@ export function createDelegatedVerifier(opts: DelegatedVerifierOptions) {
       if (!moved || fresh === 0) { complete = true; break }
     }
     // A capped read keeps its progress but does not count as fresh: the next read continues from the cursor.
-    if (complete) feedOkAt = now()
+    if (complete && gen === feedGen) feedOkAt = now()
     const cutoff = now() - KEEP_REVOKED_SEC * 1000
     for (const [id, at] of revoked) if (at < cutoff) revoked.delete(id)
   }
 
   /** Bring the revocation set up to date; false when it is too stale to trust. */
   async function feedFresh(): Promise<boolean> {
-    if (now() - feedOkAt >= feedRefresh * 1000 && now() - feedTriedAt >= 1000) {
-      feedInFlight ??= readFeed().catch(() => undefined).finally(() => { feedInFlight = null })
-      await feedInFlight
+    if (now() - feedOkAt >= feedRefresh * 1000) {
+      // A read under way is waited for (a call in the first second of a cold start used to get a 503 while the first read
+      // ran), but for at most fetchTimeoutMs, and a read older than that is treated as lost: on Workers it may belong to a
+      // request that has ended, and then it never settles. Only finished results (revoked, cursor, feedOkAt) are shared.
+      let running = feedInFlight
+      if (running && now() - feedStartedAt >= fetchTimeout) running = feedInFlight = null
+      if (!running && now() - feedTriedAt >= 1000) {
+        feedStartedAt = now()
+        const p: Promise<void> = bounded(readFeed(), fetchTimeout, 'revocation feed').catch(() => undefined).finally(() => { if (feedInFlight === p) feedInFlight = null })
+        feedInFlight = running = p
+      }
+      if (running) await bounded(running, fetchTimeout, 'revocation feed').catch(() => undefined)
     }
     return now() - feedOkAt < maxStale * 1000
   }

@@ -95,6 +95,94 @@ test('grant liveness fails closed: no readable feed means 503, never a blind acc
   assert.equal(r.ok, false); assert.equal(r.status, 503); assert.equal(r.reason, 'revocation feed unreachable')
 })
 
+test('a cold start: a call that arrives while the first feed read is under way waits for it, one read in all', async () => {
+  const { token, req, idKey } = await setup()
+  let release
+  let started
+  const held = new Promise((resolve) => { release = resolve })
+  const reading = new Promise((resolve) => { started = resolve })
+  let feeds = 0
+  const v = createDelegatedVerifier({ audience: AUD, now: () => T0, fetch: async (u) => {
+    if (u.endsWith('/jwks')) return Response.json({ keys: [{ ...idKey.pub, kid: 'k1' }] })
+    feeds++
+    started()
+    await held
+    return Response.json({ revocations: [{ grant_id: 'grant-2', revoked_at: new Date(T0).toISOString() }], next_cursor: null })
+  } })
+  const first = v.verify(await req(await token()))
+  await reading
+  const second = v.verify(await req(await token({ jti: 'tok-2' })))
+  const revoked = v.verify(await req(await token({ jti: 'tok-3', tn_dlg: { id: 'grant-2', class: 'R', basis: 'member', exp: Math.floor(T0 / 1000) + 3600 } })))
+  setTimeout(release, 50)
+  for (const r of await Promise.all([first, second])) assert.equal(r.ok, true, JSON.stringify(r))
+  // and the one that waited still reads the list it waited for
+  assert.equal((await revoked).reason, 'grant revoked')
+  assert.equal(feeds, 1)
+})
+
+test('a feed read that never settles: calls during it answer 503 within the limit, and a later call recovers', async () => {
+  const { token, req, idKey } = await setup()
+  const clock = { t: T0 }
+  let feeds = 0
+  const v = createDelegatedVerifier({ audience: AUD, now: () => clock.t, fetchTimeoutMs: 150, fetch: async (u) => {
+    if (u.endsWith('/jwks')) return Response.json({ keys: [{ ...idKey.pub, kid: 'k1' }] })
+    if (++feeds === 1) return new Promise(() => {}) // the owner went away: this read never settles, and ignores abort
+    return Response.json({ revocations: [], next_cursor: null })
+  } })
+  const t0 = Date.now()
+  const [a, b] = await Promise.all([v.verify(await req(await token())), v.verify(await req(await token({ jti: 'tok-2' })))])
+  assert.ok(Date.now() - t0 < 1000, 'answered within the limit, took ' + (Date.now() - t0) + ' ms')
+  for (const r of [a, b]) { assert.equal(r.status, 503); assert.equal(r.reason, 'revocation feed unreachable') }
+  assert.equal(feeds, 1)
+  clock.t += 1_000
+  const c = await v.verify(await req(await token({ jti: 'tok-3' })))
+  assert.equal(c.ok, true, JSON.stringify(c))
+  assert.equal(feeds, 2)
+})
+
+test('a slow read that was replaced writes nothing: finishing late, it cannot mark a partial list fresh', async () => {
+  const { token, req, idKey } = await setup()
+  const clock = { t: T0 }
+  let feeds = 0
+  let aDone
+  const aFinished = new Promise((r) => { aDone = r })
+  const v = createDelegatedVerifier({ audience: AUD, now: () => clock.t, fetchTimeoutMs: 150, fetch: async (u) => {
+    if (u.endsWith('/jwks')) return Response.json({ keys: [{ ...idKey.pub, kid: 'k1' }] })
+    const n = ++feeds
+    // Read A: two pages, each within the limit but not the whole read. Its last page brings nothing new.
+    if (n === 1) { await new Promise((r) => setTimeout(r, 120)); return Response.json({ revocations: [{ grant_id: 'g-old', revoked_at: new Date(T0).toISOString() }], next_cursor: 'c1' }) }
+    if (n === 2) { await new Promise((r) => setTimeout(r, 120)); setTimeout(aDone, 0); return Response.json({ revocations: [], next_cursor: 'c1' }) }
+    return new Promise(() => {}) // read B, which replaced A, has not answered (grant-1 is revoked on a page nobody read)
+  } })
+  const call = async () => v.verify(await req(await token({ jti: crypto.randomUUID() })))
+  assert.equal((await call()).status, 503) // the whole of A outlives the wait
+  clock.t += 1_000 // A is now lost; this call starts B
+  assert.equal((await call()).status, 503)
+  await aFinished
+  const r = await call()
+  assert.notEqual(r.ok, true, 'a replaced read marked a partial list fresh: ' + JSON.stringify(r))
+  assert.equal(r.status, 503)
+  assert.equal(feeds, 3)
+})
+
+test('a JWKS fetch that never settles: the call answers 503 within the limit, and a later call recovers', async () => {
+  const { token, req, idKey } = await setup()
+  const clock = { t: T0 }
+  let jwks = 0
+  const v = createDelegatedVerifier({ audience: AUD, now: () => clock.t, fetchTimeoutMs: 150, fetch: async (u) => {
+    if (u.endsWith('/jwks')) return ++jwks === 1 ? new Promise(() => {}) : Response.json({ keys: [{ ...idKey.pub, kid: 'k1' }] })
+    return Response.json({ revocations: [], next_cursor: null })
+  } })
+  const t0 = Date.now()
+  const [a, b] = await Promise.all([v.verify(await req(await token())), v.verify(await req(await token({ jti: 'tok-2' })))])
+  assert.ok(Date.now() - t0 < 1000)
+  for (const r of [a, b]) { assert.equal(r.status, 503); assert.equal(r.reason, 'jwks unreachable') }
+  clock.t += 11_000
+  const c = await v.verify(await req(await token({ jti: 'tok-3' })))
+  assert.equal(c.ok, true, JSON.stringify(c))
+  assert.equal(jwks, 2)
+})
+
 test('the feed is read at most once per refresh window', async () => {
   const { v, token, req, calls, clock } = await setup()
   const t = await token()
