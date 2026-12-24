@@ -22,5 +22,5 @@ test('every customer page is the recorded copy', () => {
 
 test('no agent files, rules or internal checks', () => {
   const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 }).split('\n')
-  assert.deepEqual(tracked.filter((f) => /^(\.claude\/|\.mcp\.json$|\.cursorrules$|rules\/|(CLAUDE|AGENTS)\.md$|scripts\/(memo-preflight|check-))/.test(f)), [])
+  assert.deepEqual(tracked.filter((f) => /^(\.claude\/|\.cursor\/|\.github\/copilot-instructions\.md$|\.mcp\.json$|\.cursorrules$|rules\/|(CLAUDE|AGENTS)\.md$|scripts\/(memo-preflight|check-))/.test(f)), [])
 })

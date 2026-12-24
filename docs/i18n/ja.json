@@ -147,7 +147,7 @@
   "End": "終わり",
   "Where next": "次はどこへ",
   "If a scene clicked, jump to the matching doc.": "気になったシーンがあれば、対応するドキュメントへ。",
-  "Brain + RAG tutorial": "Brain + RAG チュートリアル",
+  "What TerranSoul remembers": "TerranSoul が覚えていること",
   "— Scene 3 in practice.": "── シーン 3 を実際に動かしてみる。",
   "Brain architecture": "脳のアーキテクチャ",
   "— Scenes 4 &amp; 5 in detail.": "── シーン 4 と 5 を詳しく。",
@@ -286,5 +286,7 @@
   "Composes naturally — TerranSoul is mounted as a first-class MCP server in Hermes's config when you want shared memory.": "自然に組み合わせられます。共有メモリが必要なら、TerranSoul は Hermes の設定にファーストクラス MCP サーバーとしてマウントされます。",
   "One specific job: a brain, a persona, a 3D companion, plus the privacy and sync layer that lets the brain travel with you.": "1つの特定の仕事：ブレイン、ペルソナ、3D コンパニオン、さらにブレインがあなたと共に旅するためのプライバシーと同期レイヤー。",
   "Lends itself to all of the above, so a decision you made yesterday in Claude Code is visible to OpenClaw or Hermes tomorrow.": "上記すべてに自らを提供するため、昨日 Claude Code で行った決定は明日 OpenClaw や Hermes から見えます。",
-  "— Scenes 4 & 5 in detail.": "（シーン 4・5 の詳細）"
+  "— Scenes 4 & 5 in detail.": "（シーン 4・5 の詳細）",
+  "Memory as a first-class layer — a research paper (with receipts)": "メモリを独立した層として扱う: 研究論文 (根拠つき)",
+  "— Zork bench · reliable delivery vs model size · 2026.": "— Zork ベンチ · 確実な受け渡しとモデルの大きさ · 2026."
 }
