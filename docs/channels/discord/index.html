@@ -1,111 +1,26 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Discord Channel — TerranSoul</title>
-<meta name="description" content="Connect TerranSoul to a Discord bot over the persistent Gateway WebSocket: create an application, invite the bot, save the token." />
-<link rel="canonical" href="https://terranimus.github.io/TerranSoul/channels/discord/" />
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Connect Discord - TerranSoul</title>
+<meta name="robots" content="noindex" />
+<meta http-equiv="refresh" content="0; url=https://terransoul.com/docs/channels" />
+<link rel="canonical" href="https://terransoul.com/docs/channels" />
 <style>
-  :root{--bg:#0d0d1a;--card:#16162a;--ink:#e8e6f0;--soft:#a9a6c0;--faint:#6f6c88;--accent:#8b7cff;--rule:#2a2942;--good:#5fd38d;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
-  *{box-sizing:border-box}
-  body{margin:0;background:linear-gradient(160deg,#1a1028,#0d0d1a);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;line-height:1.6}
-  a{color:var(--accent)}
-  .topbar{position:sticky;top:0;background:rgba(13,13,26,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule);z-index:10}
-  .topbar-in{max-width:960px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:14px;font-size:14px}
-  .brand{font-weight:600;text-decoration:none;color:var(--ink);display:flex;align-items:center;gap:8px}
-  .brand .mark{width:10px;height:10px;border-radius:3px;background:var(--accent)}
-  .crumbs{color:var(--faint);font-family:var(--mono);font-size:12px}
-  .spacer{flex:1}
-  .topbar a.lnk{color:var(--soft);text-decoration:none;font-size:13px}.topbar a.lnk:hover{color:var(--ink)}
-  main{max-width:820px;margin:0 auto;padding:40px 24px 80px}
-  h1{font-size:32px;margin:0 0 6px;letter-spacing:-.01em}
-  h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.01em}
-  .sub{color:var(--soft);margin:0 0 28px;max-width:70ch}
-  p{margin:0 0 14px;max-width:70ch}
-  ul,ol{margin:0 0 16px;padding-left:22px;max-width:70ch}
-  li{margin:0 0 6px}
-  code{font-family:var(--mono);background:rgba(255,255,255,.06);padding:1px 6px;border-radius:4px;font-size:.92em}
-  pre{background:#0a0a16;border:1px solid var(--rule);border-radius:8px;padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.55}
-  pre code{background:none;padding:0}
-  table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 28px}
-  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule)}
-  th{color:var(--faint);font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-  .note{background:rgba(139,124,255,.08);border:1px solid rgba(139,124,255,.35);border-radius:10px;padding:14px 16px;margin:0 0 20px;font-size:13.5px;color:var(--soft);max-width:70ch}
-  .note b{color:var(--ink)}
-  footer{max-width:820px;margin:0 auto;padding:24px;border-top:1px solid var(--rule);color:var(--faint);font-size:13px;display:flex;gap:18px;flex-wrap:wrap}
-  code{overflow-wrap:anywhere}
-  .tablewrap{overflow-x:auto;max-width:100%;margin:10px 0 28px}
-  .tablewrap table{margin:0;min-width:480px}
-  @media(max-width:640px){.crumbs{display:none}}
+  :root{color-scheme:dark}
+  body{margin:0;background:#0d0d1a;color:#e8e6f0;font:16px/1.6 system-ui,sans-serif}
+  main{max-width:60ch;margin:0 auto;padding:80px 24px}
+  h1{font-size:28px;margin:0 0 12px}
+  a{color:#a99dff}
 </style>
 </head>
 <body>
-<style>
-@media(max-width:640px){.ts-site-nav summary{min-height:44px;display:inline-flex;align-items:center}.ts-site-nav nav a{min-height:44px;display:flex;align-items:center}}
-</style>
-
-<div class="topbar"><div class="topbar-in">
-  <a class="brand" href="../../"><span class="mark"></span> TerranSoul</a>
-  <span class="crumbs">/ Channels / Discord</span>
-  <span class="spacer"></span>
-  <a class="lnk" href="../">← All channels</a>
-</div></div>
-
 <main>
-  <h1>Discord</h1>
-  <p class="sub">Discord's bot API is architecturally the opposite of Telegram's: instead of a scheduler-driven poll, a bot holds one persistent WebSocket connection ("the Gateway") open for its whole lifetime.</p>
-
-  <h2>Status &amp; capabilities</h2>
-  <p>Bidirectional. A supervisor connects to the Gateway at host boot, identifies once, heartbeats on the interval Discord dictates, and receives message events the instant they happen — no polling delay. If the connection drops, the supervisor reconnects with backoff, resuming the session where possible instead of re-identifying from scratch. Outbound sends are a normal REST POST to <code>{base}/channels/{id}/messages</code> with <code>Authorization: Bot &lt;token&gt;</code>.</p>
-
-  <h2>Quickstart</h2>
-  <div class="note"><b>Everything below happens in two places:</b> the <a href="https://discord.com/developers/applications">Discord Developer Portal</a> (steps 1–4, once) and TerranSoul's <b>Brain → Channels</b> tab (step 5).</div>
-  <ol>
-    <li>Create an application at the <a href="https://discord.com/developers/applications">Discord Developer Portal</a> → <b>Bot</b> tab → <b>Reset Token</b> and copy the token (it is shown once).</li>
-    <li>On the same Bot tab, enable the <b>MESSAGE CONTENT INTENT</b> toggle. Without it the bot connects but Discord withholds message text, so nothing ever reaches the brain.</li>
-    <li>Generate an OAuth2 invite URL (<b>OAuth2 → URL Generator</b>) with the <code>bot</code> scope and <code>View Channels</code>/<code>Send Messages</code>/<code>Read Message History</code> permissions, open it, and add the bot to your server.</li>
-    <li>Get the numeric id of the channel you want it to post in (right-click the channel → Copy Channel ID; Developer Mode must be on under Discord Settings → Advanced).</li>
-    <li>In TerranSoul: <b>Brain → Channels → Discord card</b> — paste the token and channel id, <b>Save</b>, then flip the <b>Enabled</b> toggle. The gateway connects within ~5 seconds (watch the status dot). Optionally set <b>Allowed senders</b> to your own user/channel ids so strangers get a polite refusal, and fire a <b>Test send</b>.</li>
-  </ol>
-  <p>Message the channel from Discord — the bot replies through the same brain pipeline as the desktop chat, with one isolated conversation per Discord channel (session tag <code>channel:discord:&lt;channel id&gt;</code>).</p>
-  <p><b>Constraints:</b> local-only mode blocks all channel egress; run only one TerranSoul instance per bot token.</p>
-
-  <h2>Auth setup (headless / programmatic)</h2>
-  <p>The Channels tab drives these same commands; a headless install can call them directly:</p>
-  <pre><code>channel_save_credential(
-  channel: "discord",
-  json_str: '{"token": "&lt;bot token&gt;", "chat_id": "&lt;default channel id&gt;"}'
-)
-channel_config_set(channel: "discord", key: "enabled", value: "true")</code></pre>
-
-  <h2>Config</h2>
-  <div class="tablewrap"><table>
-    <tr><th>Key</th><th>Meaning</th></tr>
-    <tr><td><code>channels.discord.enabled</code></td><td>Must be <code>true</code> for the gateway supervisor to run. UI: the Enabled toggle.</td></tr>
-    <tr><td><code>channels.discord.allowed_senders</code></td><td>Comma-separated allow-list of channel/user ids permitted to reach the brain; everyone else gets a polite refusal. Empty/absent = allow all (an empty list can never lock you out). UI: Allowed senders.</td></tr>
-    <tr><td><code>channels.discord.max_message_len</code></td><td>Outbound cap in Unicode code points (default 2000 — Discord's limit). Longer replies are split into sequential messages at paragraph/line/word boundaries instead of being rejected whole. <code>0</code> disables splitting.</td></tr>
-    <tr><td><code>channels.discord.dedup_cache_size</code></td><td>How many recent message ids are remembered to drop gateway-redelivered duplicates after a reconnect (default 512; <code>0</code> disables).</td></tr>
-    <tr><td><code>channels.discord.intents</code></td><td>Gateway Intents bitmask requested at identify (default 37376 = guild + direct messages + message content). The portal's MESSAGE CONTENT toggle must ALSO be on.</td></tr>
-    <tr><td><code>channels.discord.gateway_url</code></td><td>Optional override of the live <code>wss://gateway.discord.gg</code> endpoint — mainly a test seam, not something you'll normally set. Not editable from the UI.</td></tr>
-    <tr><td><code>channels.discord.base_url</code></td><td>Optional REST API base override. Not editable from the UI.</td></tr>
-  </table></div>
-
-  <h2>Troubleshooting</h2>
-  <ul>
-    <li><b>Bot connects but never sees messages</b> — check the Message Content Intent is enabled in the Developer Portal; without it, Discord silently strips message text from the events the Gateway sends.</li>
-    <li><b>Repeated reconnects</b> — normal in small numbers (Discord Gateway connections do drop); persistent reconnect loops usually mean an invalid/revoked token.</li>
-    <li><b>"chat_id has no destination"</b> — no default channel id saved and no <code>recipient</code> passed to <code>channel_send</code>.</li>
-    <li><b>Send failures</b> — the Channels tab's test-send surfaces a structured detail line (<code>attempted= / observed= / likely_cause= / try=</code>): 401 = token invalid/revoked, 403 = bot not in that channel or missing Send Messages, 404 = wrong channel id.</li>
-    <li><b>Replies stop mid-conversation with local-only mode on</b> — local-only mode blocks all channel egress by design.</li>
-  </ul>
+  <h1>Connect Discord</h1>
+  <p>This page moved to <a href="https://terransoul.com/docs/channels">terransoul.com/docs/channels</a>.</p>
+  <p>Something not working? <a href="https://github.com/Terranimus/TerranSoul">Tell us here</a>.</p>
 </main>
-
-<footer>
-  <a href="../">← All channels</a>
-  <a href="https://github.com/Terranimus/TerranSoulApp/blob/main/src-tauri/src/channels/discord.rs">Source (discord.rs)</a>
-  <span class="spacer"></span><span>CP-3</span>
-</footer>
 <script src="../../assets/site-nav.js" defer></script>
 </body>
 </html>

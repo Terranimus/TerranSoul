@@ -30,12 +30,12 @@
 
   // Ordered exactly as the dropdown renders. `sub: true` indents the entry.
   var LINKS = [
-    { href: '', label: 'Docs home' },
-    { href: 'getting-started/', label: 'Getting started' },
-    { href: 'install/', label: 'Installing TerranSoul', sub: true },
+    { href: '', label: 'Home' },
+    { href: 'https://terransoul.com/docs/', label: 'How to use TerranSoul &#8599;', external: true },
+    { href: 'https://terranimus.com/download/terransoul', label: 'Download &#8599;', external: true },
+    { href: 'https://github.com/Terranimus/TerranSoul', label: 'Help and fault reports &#8599;', external: true },
     { href: 'brain-architecture/', label: 'Brain architecture' },
     { href: 'brain-advanced-design/', label: 'Brain advanced design' },
-    { href: 'goals-automation/', label: 'Goals &amp; automation', sub: true },
     { href: 'LLM-Brain-Design-Research-Paper/', label: 'Research paper' },
     {
       href: 'LLM-Brain-Design-Research-Paper/memory-evolution.html',
@@ -47,26 +47,9 @@
       label: '&mdash; Techniques, animated',
       sub: true,
     },
-    {
-      href: 'LLM-Brain-Design-Research-Paper/self-improvement.html',
-      label: '&mdash; Self-improvement, measured',
-      sub: true,
-    },
-    { href: 'channels/', label: 'Channels' },
-    { href: 'channels/telegram/', label: '&mdash; Telegram', sub: true },
-    { href: 'channels/discord/', label: '&mdash; Discord', sub: true },
-    { href: 'channels/slack/', label: '&mdash; Slack', sub: true },
-    { href: 'channels/whatsapp/', label: '&mdash; WhatsApp', sub: true },
-    { href: 'marketplace/', label: 'Marketplace' },
-    { href: 'mcp-integration/', label: 'MCP integration' },
-    { href: 'agentic-coding/', label: 'Agentic coding', sub: true },
     { href: 'zorkgpt/', label: 'ZorkGPT bench' },
     { href: 'zorkgpt/claude-opus-4.8/', label: '&mdash; Opus 4.8 run', sub: true },
     { href: 'zorkgpt/taughtLocalLLM/', label: '&mdash; TaughtLocalLLM run', sub: true },
-    { href: 'why-terransoul-brain/', label: 'Why TerranSoul brain' },
-    { href: 'help/faq.html', label: 'FAQ &amp; troubleshooting' },
-    { href: 'releases/', label: "What's shipped" },
-    { href: 'https://github.com/Terranimus/TerranSoul', label: 'GitHub &#8599;', external: true },
   ];
 
   var CSS =
