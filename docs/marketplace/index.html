@@ -1,81 +1,26 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>External-Agent Plugin Marketplace — TerranSoul</title>
-<meta name="description" content="A 223-entry catalog of plugins from the Hermes Agent and OpenClaw ecosystems, browsable and installable from inside TerranSoul." />
-<link rel="canonical" href="https://terranimus.github.io/TerranSoul/marketplace/" />
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Skills, tools and plugins - TerranSoul</title>
+<meta name="robots" content="noindex" />
+<meta http-equiv="refresh" content="0; url=https://terransoul.com/docs/settings-overview" />
+<link rel="canonical" href="https://terransoul.com/docs/settings-overview" />
 <style>
-  :root{--bg:#0d0d1a;--card:#16162a;--ink:#e8e6f0;--soft:#a9a6c0;--faint:#6f6c88;--accent:#8b7cff;--rule:#2a2942;--good:#5fd38d;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
-  *{box-sizing:border-box}
-  body{margin:0;background:linear-gradient(160deg,#1a1028,#0d0d1a);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;line-height:1.6}
-  a{color:var(--accent)}
-  .topbar{position:sticky;top:0;background:rgba(13,13,26,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule);z-index:10}
-  .topbar-in{max-width:960px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:14px;font-size:14px}
-  .brand{font-weight:600;text-decoration:none;color:var(--ink);display:flex;align-items:center;gap:8px}
-  .brand .mark{width:10px;height:10px;border-radius:3px;background:var(--accent)}
-  .crumbs{color:var(--faint);font-family:var(--mono);font-size:12px}
-  .spacer{flex:1}
-  .topbar a.lnk{color:var(--soft);text-decoration:none;font-size:13px}.topbar a.lnk:hover{color:var(--ink)}
-  main{max-width:820px;margin:0 auto;padding:40px 24px 80px}
-  h1{font-size:32px;margin:0 0 6px;letter-spacing:-.01em}
-  h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.01em}
-  .sub{color:var(--soft);margin:0 0 28px;max-width:70ch}
-  p{margin:0 0 14px;max-width:70ch}
-  ul,ol{margin:0 0 16px;padding-left:22px;max-width:70ch}
-  li{margin:0 0 6px}
-  code{font-family:var(--mono);background:rgba(255,255,255,.06);padding:1px 6px;border-radius:4px;font-size:.92em;overflow-wrap:anywhere}
-  table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 28px}
-  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule)}
-  th{color:var(--faint);font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-  td.n{text-align:right;font-family:var(--mono)}
-  .note{background:rgba(139,124,255,.08);border:1px solid rgba(139,124,255,.35);border-radius:10px;padding:14px 16px;margin:0 0 20px;font-size:13.5px;color:var(--soft);max-width:70ch}
-  .note b{color:var(--ink)}
-  footer{max-width:820px;margin:0 auto;padding:24px;border-top:1px solid var(--rule);color:var(--faint);font-size:13px;display:flex;gap:18px;flex-wrap:wrap}
+  :root{color-scheme:dark}
+  body{margin:0;background:#0d0d1a;color:#e8e6f0;font:16px/1.6 system-ui,sans-serif}
+  main{max-width:60ch;margin:0 auto;padding:80px 24px}
+  h1{font-size:28px;margin:0 0 12px}
+  a{color:#a99dff}
 </style>
 </head>
 <body>
-<style>
-</style>
-
-<div class="topbar"><div class="topbar-in">
-  <a class="brand" href="../"><span class="mark"></span> TerranSoul</a>
-  <span class="crumbs">/ Marketplace</span>
-  <span class="spacer"></span>
-  <a class="lnk" href="../">← Back to main</a>
-</div></div>
-
 <main>
-  <h1>External-agent plugin marketplace</h1>
-  <p class="sub">A 223-entry catalog of agent plugins pulled from two other ecosystems, browsable and installable from the Market tab without leaving TerranSoul.</p>
-
-  <h2>What it is</h2>
-  <p>TerranSoul ships an embedded catalog (<code>mcp-data/marketplace/external-agent-catalog.json</code>) generated from the <a href="https://github.com/hexo-ai/hermes-agent">Hermes Agent</a> plugin tree and the OpenClaw extension tree. Every entry is a validated plugin manifest — id, display name, kind, license, provenance — checked in as a diff, refreshed manually rather than synced live in the background. 223 is not a rounded marketing number: it's asserted by a unit test (<code>hermes_count + openclaw_count == catalog.len()</code>) so the catalog can't silently drift out of sync with its two sources.</p>
-
-  <h2>Browsing</h2>
-  <p>The Market tab calls <code>marketplace_list_external_agent_plugins</code>, which loads the catalog and cross-references each entry against <code>PluginHost</code> so you can see install state (not-installed / installed / quarantined, etc.) alongside each plugin's kind, license, and provenance.</p>
-
-  <h2>Installing a plugin</h2>
-  <p>Install isn't a single click-and-done download — it's a supervised, four-step flow, because an external-agent plugin is itself agent-authored code with real capabilities:</p>
-  <ol>
-    <li><b>Consent.</b> You review and explicitly acknowledge a consent dialog before anything happens.</li>
-    <li><b>Dispatch.</b> <code>marketplace_request_external_plugin_install</code> generates an install brief and dispatches it to TerranSoul's own agentic-coding roster (see <a href="../agentic-coding/">Agentic coding</a>) as a tracked <code>WorkflowPlan</code>.</li>
-    <li><b>Finalize.</b> Once that workflow plan reaches <code>Completed</code>, <code>marketplace_finalize_external_plugin_install</code> registers the plugin in <code>PluginHost</code> and runs a post-install MCP connection check. Safe to call repeatedly — it reports a pending status until the plan is actually done.</li>
-    <li><b>Uninstall (symmetric).</b> <code>marketplace_uninstall_external_plugin</code> dispatches a cleanup brief to the same roster, then removes the plugin's registration.</li>
-  </ol>
-  <div class="note">This catalog is a superset, not a leaderboard — the same repository lets you browse Hermes-sourced and OpenClaw-sourced entries side by side rather than picking one ecosystem. There's no separate per-plugin doc page for each of the 223 entries here; that's a deliberate call (see below), not an oversight.</div>
-
-  <h2>Why one hub page, not 223</h2>
-  <p>Hermes documents its own skills with one auto-generated page per skill (174 of them). We looked at that pattern and decided it's the wrong shape for a catalog assembled from <i>two other projects'</i> plugin trees: the source-of-truth for what each plugin does already lives in Hermes's and OpenClaw's own docs, and mirroring 223 thin pages here would just be another thing to keep in sync as those upstream projects change. This page plus the in-app listing (which shows the full manifest per entry) covers the "what is this and how do I get it" question without duplicating content we don't own.</p>
+  <h1>Skills, tools and plugins</h1>
+  <p>This page moved to <a href="https://terransoul.com/docs/settings-overview">terransoul.com/docs/settings-overview</a>.</p>
+  <p>Need help? <a href="https://meet.terranimus.com/support/terranimus">Chat with support</a> or <a href="https://github.com/Terranimus/TerranSoul/issues/new?template=problem.yml">report a problem</a>.</p>
 </main>
-
-<footer>
-  <a href="../">← TerranSoul home</a>
-  <a href="https://github.com/Terranimus/TerranSoulApp/blob/main/src-tauri/src/commands/marketplace.rs">Source (marketplace.rs)</a>
-  <a href="https://github.com/Terranimus/TerranSoulApp/blob/main/mcp-data/marketplace/external-agent-catalog.json">Catalog JSON</a>
-  <span class="spacer"></span><span>223 entries · package_manager/external_catalog.rs</span>
-</footer>
 <script src="../assets/site-nav.js" defer></script>
 </body>
 </html>

@@ -1,84 +1,26 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Agentic Coding Inside TerranSoul</title>
-<meta name="description" content="Sandboxed code execution, checkpoint/rollback, worktree isolation, multi-agent sessions, and PageRank repo maps — the coding subsystem behind brain_execute_code." />
-<link rel="canonical" href="https://terranimus.github.io/TerranSoul/agentic-coding/" />
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TerranSoul and coding - TerranSoul</title>
+<meta name="robots" content="noindex" />
+<meta http-equiv="refresh" content="0; url=https://terransoul.com/docs/coding-tools-mcp" />
+<link rel="canonical" href="https://terransoul.com/docs/coding-tools-mcp" />
 <style>
-  :root{--bg:#0d0d1a;--card:#16162a;--ink:#e8e6f0;--soft:#a9a6c0;--faint:#6f6c88;--accent:#8b7cff;--rule:#2a2942;--good:#5fd38d;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
-  *{box-sizing:border-box}
-  body{margin:0;background:linear-gradient(160deg,#1a1028,#0d0d1a);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;line-height:1.6}
-  a{color:var(--accent)}
-  .topbar{position:sticky;top:0;background:rgba(13,13,26,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule);z-index:10}
-  .topbar-in{max-width:960px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:14px;font-size:14px}
-  .brand{font-weight:600;text-decoration:none;color:var(--ink);display:flex;align-items:center;gap:8px}
-  .brand .mark{width:10px;height:10px;border-radius:3px;background:var(--accent)}
-  .crumbs{color:var(--faint);font-family:var(--mono);font-size:12px}
-  .spacer{flex:1}
-  .topbar a.lnk{color:var(--soft);text-decoration:none;font-size:13px}.topbar a.lnk:hover{color:var(--ink)}
-  main{max-width:820px;margin:0 auto;padding:40px 24px 80px}
-  h1{font-size:32px;margin:0 0 6px;letter-spacing:-.01em}
-  h2{font-size:21px;margin:38px 0 10px;letter-spacing:-.01em}
-  .sub{color:var(--soft);margin:0 0 28px;max-width:70ch}
-  p{margin:0 0 14px;max-width:70ch}
-  ul,ol{margin:0 0 16px;padding-left:22px;max-width:70ch}
-  li{margin:0 0 6px}
-  code{font-family:var(--mono);background:rgba(255,255,255,.06);padding:1px 6px;border-radius:4px;font-size:.92em}
-  pre{background:#0a0a16;border:1px solid var(--rule);border-radius:8px;padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.55}
-  pre code{background:none;padding:0}
-  table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 28px}
-  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule)}
-  th{color:var(--faint);font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-  .note{background:rgba(139,124,255,.08);border:1px solid rgba(139,124,255,.35);border-radius:10px;padding:14px 16px;margin:0 0 20px;font-size:13.5px;color:var(--soft);max-width:70ch}
-  .note b{color:var(--ink)}
-  footer{max-width:820px;margin:0 auto;padding:24px;border-top:1px solid var(--rule);color:var(--faint);font-size:13px;display:flex;gap:18px;flex-wrap:wrap}
-  footer span{overflow-wrap:anywhere;min-width:0}
+  :root{color-scheme:dark}
+  body{margin:0;background:#0d0d1a;color:#e8e6f0;font:16px/1.6 system-ui,sans-serif}
+  main{max-width:60ch;margin:0 auto;padding:80px 24px}
+  h1{font-size:28px;margin:0 0 12px}
+  a{color:#a99dff}
 </style>
 </head>
 <body>
-<style>
-</style>
-
-<div class="topbar"><div class="topbar-in">
-  <a class="brand" href="../"><span class="mark"></span> TerranSoul</a>
-  <span class="crumbs">/ Agentic coding</span>
-  <span class="spacer"></span>
-  <a class="lnk" href="../">← Back to main</a>
-</div></div>
-
 <main>
-  <h1>Agentic coding inside TerranSoul</h1>
-  <p class="sub">TerranSoul carries a full agentic-coding subsystem under <code>src-tauri/src/coding/</code> — roughly 70 modules covering sandboxed execution, checkpointed rollback, isolated worktrees, multi-agent workflows, and repo-aware search. <code>brain_execute_code</code> is the one MCP-visible entry point; most of the depth here sits below that single tool.</p>
-
-  <h2>Sandboxed execution</h2>
-  <p><code>brain_execute_code</code> runs an agent-authored script (Python, Node, shell, or PowerShell) in an isolated child process, in its own process group, under a hard wall-clock timeout, and returns only a bounded, context-budget-safe tail of stdout — bulk intermediate output never re-enters the model's context window. It's a direct architectural analog of hermes-agent's <code>execute_code</code> tool, reimplemented in Rust against TerranSoul's own sandboxing primitives rather than vendored. Every execution is logged into the same procedural ledger the rest of the brain uses (content-hash deduped, success/failure counted), so a script that keeps succeeding accumulates evidence toward becoming a synthesized skill automatically. It's gated behind the earned-autonomy action-trust ladder — deny-by-default until that capability category has earned enough trust to run unsupervised.</p>
-
-  <h2>Checkpoints, not just git</h2>
-  <p>Before any file-mutating action, the engine commits the working tree into a shared, bare git object store that lives entirely outside your own <code>.git</code> — a browsable timeline of every turn, restorable independently of whatever you're doing in your real git history. Git's own content-addressable storage deduplicates blobs across projects and across turns, so this doesn't balloon disk usage. This sits alongside a separate in-run file snapshot mechanism that can roll back just the blocks touched by a single failed run.</p>
-
-  <h2>Isolation when your checkout is dirty</h2>
-  <p>If the working tree has uncommitted changes, the engine can spin up a temporary git worktree, run generated edits and tests there, and capture a patch for review — leaving your actual working tree untouched throughout.</p>
-
-  <h2>Multi-agent workflows</h2>
-  <p>Beyond single-script execution, there's a full multi-agent workflow system: specialized roles (Planner, Coder, Reviewer, Tester, Researcher, Orchestrator) collaborating through a YAML-serialized <code>WorkflowPlan</code>, each step naming its agent role, model, dependencies, and expected output shape. It follows the orchestrator-workers and evaluator-optimizer patterns (independent steps run in parallel; reviewer agents feed back into the plan), and every plan step is human-reviewable — you can edit, reassign the model, or approve/reject before execution proceeds. This is the same machinery the <a href="../marketplace/">plugin marketplace</a>'s install/uninstall flow dispatches into.</p>
-
-  <h2>Understanding a repo before touching it</h2>
-  <p>A PageRank-based repo map builds a directed graph from indexed symbols and their call/import edges, ranks them by cross-reference importance, and renders a token-budgeted plain-text map with the most-referenced files and symbols first — so an agent (or the MCP <code>terransoul://clusters</code> resource) gets a repo overview sized to fit a context window instead of every file listed flat.</p>
-
-  <h2>Everything else in the subsystem</h2>
-  <p>The rest of <code>coding/</code> covers the surrounding machinery: session replay, drift detection between what an agent claims and what actually changed, a code reviewer, symbol indexing and resolver/call-graph queries, diff/impact analysis, GitHub integration, a task queue, ambient (background, low-priority) task scheduling, cost tracking, and ledgered skill promotion. None of it is exposed as a single flashy feature — it's the load-bearing layer under <code>brain_execute_code</code> and the marketplace install flow.</p>
-
-  <h2>How to reach it</h2>
-  <p>As an end user, the entry points are <code>brain_execute_code</code> over MCP (see <a href="../mcp-integration/">MCP integration</a>) and whatever dispatches a <code>WorkflowPlan</code> — right now that's mostly internal (the marketplace install/uninstall flow). There's no standalone "run this workflow" UI yet; this page documents what exists in code today, not a roadmap.</p>
+  <h1>TerranSoul and coding</h1>
+  <p>This page moved to <a href="https://terransoul.com/docs/coding-tools-mcp">terransoul.com/docs/coding-tools-mcp</a>.</p>
+  <p>Need help? <a href="https://meet.terranimus.com/support/terranimus">Chat with support</a> or <a href="https://github.com/Terranimus/TerranSoul/issues/new?template=problem.yml">report a problem</a>.</p>
 </main>
-
-<footer>
-  <a href="../">← TerranSoul home</a>
-  <a href="https://github.com/Terranimus/TerranSoulApp/tree/main/src-tauri/src/coding">Source (coding/)</a>
-  <span class="spacer"></span><span>CP-4 brain_execute_code · coding/{execute_code,checkpoint_manager,worktree,multi_agent,repo_map_pagerank}.rs</span>
-</footer>
 <script src="../assets/site-nav.js" defer></script>
 </body>
 </html>
