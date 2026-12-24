@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Terranimus support
+    url: https://meet.terranimus.com/support/terranimus
+    about: Help, your account, billing, and anything that should not be public.
   - name: Ask a question
     url: https://github.com/Terranimus/TerranSoul/discussions
     about: How something works, or help to get started.
-  - name: Account, billing or company data
-    url: https://terranimus.com/contact/
-    about: Not public. Use this for anything private.
   - name: Security hole
     url: https://github.com/Terranimus/TerranSoul/security/advisories/new
     about: Only the TerranSoul team can read it.
