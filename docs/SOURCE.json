@@ -1,12 +1,12 @@
 {
   "note": "Copied from the app repository (docs/) with its scripts/docs/public-pages.mjs --copy. Do not edit these files here. SHA-256 with LF line endings; checked by scripts/public-pages.test.mjs.",
-  "appCommit": "8ebb5ebbd7e3455303ebf0b3eb71c5717ebd8705",
+  "appCommit": "a67f7626efb10319087bc41a51a09447a32b4d98",
   "files": {
-    "index.html": "8b8f299ca77e35a8933ca268ce5e5b1a7a36b5fe64706dda7c520b2d84194ce9",
+    "index.html": "6cc781a07e618503058e058ad61494ec107439523babe94c9740b0e521379b96",
     "assets/site-nav.js": "56f9a9ba827ae089a63991fb85941a26ac89647e6c752a73ed5ecf44908a8530",
     "i18n-strings.json": "d6d2ebd5b21c766f981a02effb5d72a8c6f65b66e03257c1ca8f8656de11038c",
-    "i18n/ar.json": "c384d553aed3d9ec15d76a37a651e17199a3150a7ab8febcb1cb285d8ab1bf06",
-    "i18n/de.json": "006655f2a4ab51dc5443129365b8cd6d5a59f3fe7a6e293ca7de7b534863f433",
+    "i18n/ar.json": "a477fd4c72acaa77b5de837e34db77b6bbb4d17e94cabdad0b78eaf3c155f528",
+    "i18n/de.json": "143a91d446e8dbed74207fa04933993d9413765b7a04c0ec89e68a3d45ba6ed2",
     "i18n/es.json": "bb2ca167c88ad91ad5af7777a8f316270d5b7e3cc0a0e34ba508b3a88a9bd18e",
     "i18n/fr.json": "9146a4e23c85ba6a1adb3ff1d3630f17e79a9e459e42d7038b813b3d0caaff8e",
     "i18n/hi.json": "2f7d3e1767f69702b9859c509e5f19c4182e88ccbcc6ee4a0093be4f1f6b7555",
