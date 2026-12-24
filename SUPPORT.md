@@ -1,5 +1,7 @@
 # Getting help with TerranSoul
 
+**Support: [https://meet.terranimus.com/support/terranimus](https://meet.terranimus.com/support/terranimus).** Use it for help, your account, billing and anything private. Use the issues here for faults and ideas that may be public.
+
 ## Before you write
 
 - Update first. In the app: Settings, then the update card. Many faults are already repaired in the newest version.
@@ -16,8 +18,8 @@ You can write in any language.
 
 ## What does not belong here
 
-This page is public and search engines read it. Do not post passwords, keys, sign-in codes, customer names, invoices or company documents. If something private slipped in, delete it and tell us through the [contact form](https://terranimus.com/contact/): we remove it for good. Change a password or key that was visible, even for a minute.
+This page is public and search engines read it. Do not post passwords, keys, sign-in codes, customer names, invoices or company documents. If something private slipped in, delete it and tell us through the [support chat](https://meet.terranimus.com/support/terranimus): we remove it for good. Change a password or key that was visible, even for a minute.
 
-For your account, billing, contracts or anything that needs company data, use the [contact form](https://terranimus.com/contact/).
+For your account, billing, contracts or anything that needs company data, use the [support chat](https://meet.terranimus.com/support/terranimus).
 
 Nobody from Terranimus will ever ask you for a password, a key or a sign-in code here.

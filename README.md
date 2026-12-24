@@ -6,11 +6,11 @@ TerranSoul gives you AI characters that help you run your business. They live on
 
 | What you need | Where |
 |---|---|
+| **Support**: help, your account, an invoice, or anything with company data | [Chat with Terranimus support](https://meet.terranimus.com/support/terranimus) |
 | Something is broken | [Report a problem](https://github.com/Terranimus/TerranSoul/issues/new?template=problem.yml) |
 | An idea or a missing feature | [Suggest something](https://github.com/Terranimus/TerranSoul/issues/new?template=idea.yml) |
-| A question, or help to get started | [Ask in Discussions](https://github.com/Terranimus/TerranSoul/discussions) |
+| A question other customers may have too | [Ask in Discussions](https://github.com/Terranimus/TerranSoul/discussions) |
 | A security hole | [Report it privately](https://github.com/Terranimus/TerranSoul/security/advisories/new), never in a public issue |
-| Your account, an invoice, or anything with company data | [Contact Terranimus](https://terranimus.com/contact/) |
 
 **Everything here is public.** Please leave out passwords, keys, customer names and private documents. Check screenshots before you attach them. More in [SUPPORT.md](SUPPORT.md).
 
