@@ -1,0 +1,19 @@
+name: Suggest something
+description: A feature you miss, or something that could be easier.
+labels: [idea, new]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. You can write in any language.
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Tell us about the work behind it. That helps us more than a finished solution.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?

@@ -1,0 +1,51 @@
+name: Report a problem
+description: Something does not work, or works differently than you expect.
+labels: [problem, new]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. **This page is public:** leave out passwords, keys, customer names and private documents. You can write in any language.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Copy the exact words of an error message.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - Windows app
+        - terransoul.com in a browser on a computer
+        - terransoul.com on a phone
+        - Download or installation
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In the app under Settings. Leave it empty if you cannot open the app.
+      placeholder: 0.2.5-prerelease.38
+  - type: input
+    id: system
+    attributes:
+      label: Computer or phone
+      placeholder: Windows 11, or iPhone 17 with Safari
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often?
+      options:
+        - Every time
+        - Sometimes
+        - Once
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots or anything else
+      description: Look at a screenshot before you add it. Nothing private should be in it.
